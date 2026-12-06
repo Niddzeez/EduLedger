@@ -1,114 +1,65 @@
-import { useStudents } from "../../context/StudentContext";
-import { useClasses } from "../../context/ClassContext";
+import { useState } from "react";
 import { useAcademicYear } from "../../context/AcademicYearContext";
-import { getNextClassId } from "../../utils/promotionUtils";
-import { useFeeLedger } from "../../context/FeeLedgerContext";
-import { useFeeStructures } from "../../context/FeeStructureContext";
-import "./BulkPromotion.css";
 import { apiClient } from "../../services/apiClient";
+import "./BulkPromotion.css";
+
+type PromotionResult = {
+  promotedCount: number;
+  graduatedCount: number;
+  nextAcademicSessionId?: string;
+};
 
 function BulkPromotion() {
-  const { students, updateStudent } = useStudents();
-  const { classes } = useClasses();
-
-  const {
-    activeYear,
-    isPromotionLocked,
-
-  } = useAcademicYear();
-
-  const { upsertLedgerFromFeeStructure } = useFeeLedger();
-  const { getActiveFeeStructure } = useFeeStructures();
-
-  const fromAcademicYear = activeYear?.id ?? "";
-
-  /* =========================
-     Promotion Runner
-  ========================= */
+  const { activeYear, isPromotionLocked } = useAcademicYear();
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<PromotionResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handlePromotion = async () => {
-    if (!activeYear?.id) return;
-    if (isPromotionLocked(activeYear.id)) return;
+    if (!activeYear?.id || isPromotionLocked(activeYear.id) || running) return;
+    if (!window.confirm(
+      `Run promotion for ${activeYear.name}? This updates student class assignments, creates next-year normalized charges, and locks promotion for this session.`
+    )) return;
 
-    for (const student of students) {
-      if (!student.id) continue;
-      if (student.status !== "Active") continue;
-      if (!student.classID) continue;
-
-      const nextClassID = getNextClassId(
-        student.classID,
-        classes
+    try {
+      setRunning(true);
+      setError(null);
+      const response = await apiClient.post<PromotionResult>(
+        `/api/academic-years/${activeYear.id}/run-promotion`
       );
-
-      if (!nextClassID) {
-        await updateStudent(student.id, {
-          status: "Alumni",
-        });
-        continue;
-      }
-
-      /* Update student class */
-
-      await updateStudent(student.id, {
-        classID: nextClassID,
-        sectionID: "",
-      });
-
-      /* Get active fee structure */
-
-      const structure = getActiveFeeStructure(
-        nextClassID,
-        activeYear.id
-      );
-
-      if (!structure) continue;
-
-      const components = structure.components.map((c) => ({
-        name: c.name,
-        amount: c.amount,
-      }));
-
-      /* Create ledger */
-
-      await upsertLedgerFromFeeStructure(
-        student.id,
-        nextClassID,
-        activeYear.id,
-        components
-      );
+      setResult(response);
+    } catch (err: any) {
+      setError(err.message || "Promotion failed");
+    } finally {
+      setRunning(false);
     }
-
-    /* Lock promotion after processing all students */
-
-    await apiClient.post(`/api/academic-years/${activeYear?.id}/lock-promotion`)
   };
 
-  /* =========================
-     Render
-  ========================= */
+  const locked = Boolean(activeYear?.id && isPromotionLocked(activeYear.id));
 
   return (
     <div className="page-container">
       <h1>Bulk Promotion</h1>
+      <p>
+        Promotion is executed by the backend as one controlled operation. It updates
+        class assignments and creates next-year normalized financial charges.
+      </p>
 
       <button
         className="danger"
         onClick={handlePromotion}
-        disabled={
-          !fromAcademicYear ||
-          isPromotionLocked(fromAcademicYear)
-        }
+        disabled={!activeYear?.id || locked || running}
       >
-        Promote All Eligible Students
+        {running ? "Running promotion…" : "Promote All Eligible Students"}
       </button>
 
-      {fromAcademicYear &&
-        isPromotionLocked(fromAcademicYear) && (
-          <p className="note">
-            Promotion already completed for this
-            academic year.
-          </p>
-        )}
+      {locked && <p className="note">Promotion is already locked for this academic year.</p>}
+      {error && <p className="error">{error}</p>}
+      {result && (
+        <p className="note">
+          Promoted {result.promotedCount} students and graduated {result.graduatedCount} students.
+        </p>
+      )}
     </div>
   );
 }

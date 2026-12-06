@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import StudentTable from "../../components/studentTables";
 import { useStudents } from "../../context/StudentContext";
-import { useFeeLedger } from "../../context/FeeLedgerContext";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { apiClient } from "../../services/apiClient";
 import "../../styles/Students.css";
 
 function Students() {
   const { students, page, limit, total, fetchStudents } = useStudents();
-  const { getLedgerSummariesByYear } = useFeeLedger();
   const { activeYear } = useAcademicYear();   // ✅ correct field
 
   const [search, setSearch] = useState("");
@@ -60,18 +59,20 @@ function Students() {
     const yearId = activeYear.id;
 
     async function load() {
-      const data = await getLedgerSummariesByYear(yearId);
+      const data = await apiClient.get<{ student_id: string; pending: number }[]>(
+        `/api/financial-reports/pending?academicSessionId=${yearId}`
+      );
 
-      const mapped = data.map((s: any) => ({
-        studentId: s.studentId,
-        pending: s.pending,
+      const mapped = data.map((s) => ({
+        studentId: s.student_id,
+        pending: Number(s.pending),
       }));
 
       setSummaries(mapped);
     }
 
     load();
-  }, [activeYear?.id, getLedgerSummariesByYear]);
+  }, [activeYear?.id]);
 
   useEffect(() => {
     const pendingStudentIds = new Set(

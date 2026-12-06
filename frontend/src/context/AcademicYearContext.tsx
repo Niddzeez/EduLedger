@@ -20,12 +20,32 @@ type AcademicYearContextType = {
   loading: boolean;
   error: string | null;
   setActiveYear: (yearId: string) => void;
+  refreshYears: () => Promise<void>;
+  createAcademicYear: (input: { name: string; startDate: string; endDate: string }) => Promise<void>;
   closeYear: (yearId: string) => Promise<void>;
   isYearClosed: (yearId: string) => boolean;
   getActiveYearName: () => string | null;
   getActiveYearLabel: () => string | null;
   isPromotionLocked: (year: string) => boolean;
 };
+
+function mapAcademicYear(y: {
+  id: string;
+  year: string;
+  startDate: string;
+  endDate: string;
+  status: string;
+  isPromotionLocked?: boolean;
+}): AcademicYear {
+  return {
+    id: y.id,
+    name: y.year,
+    startDate: y.startDate,
+    endDate: y.endDate,
+    isClosed: y.status === "CLOSED",
+    isPromotionLocked: y.isPromotionLocked ?? false,
+  };
+}
 
 /* =========================
    Context
@@ -55,8 +75,8 @@ export function AcademicYearProvider({
 
   const loadingRef = useRef(false);
 
-  const loadYears = async () => {
-    if (loadingRef.current || academicYears.length > 0) return;
+  const loadYears = async (force = false) => {
+    if (loadingRef.current || (!force && academicYears.length > 0)) return;
 
     loadingRef.current = true;
     try {
@@ -70,14 +90,7 @@ export function AcademicYearProvider({
         status: string;
       }[]>("/api/academic-years");
 
-      const data: AcademicYear[] = raw.map((y) => ({
-        id: y.id,
-        name: y.year,                  // map backend → frontend
-        startDate: y.startDate,
-        endDate: y.endDate,
-        isClosed: y.status === "CLOSED",
-        isPromotionLocked: false
-      }));
+      const data: AcademicYear[] = raw.map(mapAcademicYear);
 
       setAcademicYears(data);
 
@@ -103,6 +116,17 @@ export function AcademicYearProvider({
     }
   };
 
+  const createAcademicYear = async (input: { name: string; startDate: string; endDate: string }) => {
+    try {
+      setError(null);
+      await apiClient.post("/api/academic-years", input);
+      await loadYears(true);
+    } catch (err: any) {
+      setError(err.message || "Failed to create academic year");
+      throw err;
+    }
+  };
+
   useEffect(() => {
     if (academicYears.length === 0) {
       loadYears();
@@ -125,7 +149,15 @@ export function AcademicYearProvider({
 
       await apiClient.post(`/api/academic-years/${yearId}/close`);
 
-      const data = await apiClient.get<AcademicYear[]>("/api/academic-years");
+      const raw = await apiClient.get<{
+        id: string;
+        year: string;
+        startDate: string;
+        endDate: string;
+        status: string;
+        isPromotionLocked?: boolean;
+      }[]>("/api/academic-years");
+      const data = raw.map(mapAcademicYear);
 
       setAcademicYears(data);
 
@@ -175,6 +207,8 @@ export function AcademicYearProvider({
         error,
 
         setActiveYear,
+        refreshYears: () => loadYears(true),
+        createAcademicYear,
         closeYear,
         isYearClosed,
         getActiveYearName,

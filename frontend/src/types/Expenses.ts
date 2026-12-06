@@ -1,5 +1,6 @@
 export type Expense = {
   id: string;
+  academicSessionId: string | null;
 
   category: "SALARY" | "UTILITY" | "MAINTENANCE" | "PURCHASE" | "OTHER";
   description: string;

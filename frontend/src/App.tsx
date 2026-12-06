@@ -8,6 +8,7 @@ import { SectionProvider } from "./context/SectionContext";
 import { ClassProvider } from "./context/ClassContext";
 import { FeeStructureProvider } from "./context/FeeStructureContext";
 import { FeeLedgerProvider } from "./context/FeeLedgerContext";
+import { FinanceProvider } from "./context/FinanceContext";
 import { SystemLogProvider } from "./context/SystemLogContext";
 import { AcademicYearProvider } from "./context/AcademicYearContext";
 
@@ -39,13 +40,18 @@ import FeeStructures from "./pages/Fees/FeeStructure";
 import Expenses from "./pages/Expenses/Expenses";
 import ReportsPage from "./pages/Reports/ReportsPage";
 import AcademicYearAdmin from "./pages/Admin/AcademicYear";
-import BulkPromotion from "./pages/Class/BulkPromotion";
 import FeeStatement from "./pages/Fees/FeeStatement";
 import PaymentReceipt from "./pages/Fees/PaymentReceipt";
 import PendingFees from "./pages/Fees/PendingFees";
+import ClassFeeSummary from "./pages/Fees/ClassFeeSummary";
 import TeachersForm from "./pages/Teachers/TeacherForm";
 import RoleLayout from "./components/LayoutShell/RoleLayout";
 import SettingsPage from "./pages/Admin/Settings";
+import SystemOperations from "./pages/Admin/SystemOperations";
+import CollectionDesk from "./pages/Fees/CollectionDesk";
+import ReceiptHistory from "./pages/Fees/ReceiptHistory";
+import SupplyManager from "./pages/Fees/SupplyManager";
+import TripManager from "./pages/Fees/TripManager";
 
 function App() {
   return (
@@ -53,7 +59,8 @@ function App() {
       <AuthProvider>
         <AcademicYearProvider>
           <FeeLedgerProvider>
-            <FeeStructureProvider>
+            <FinanceProvider>
+              <FeeStructureProvider>
               <ClassProvider>
                 <SectionProvider>
                   <TeacherProvider>
@@ -83,6 +90,7 @@ function App() {
                                     <Route path="/students/:id" element={<StudentDetails />} />
                                     <Route path="/allclasses" element={<Classes />} />
                                     <Route path="/students/:id/statement" element={<FeeStatement />} />
+                                    <Route path="/students/:id/receipts" element={<ReceiptHistory />} />
                                     <Route path="/receipts/:paymentId" element={<PaymentReceipt />} />
                                     <Route path="/students/admission/print" element={<AdmissionPrint />} />
                                   </Route>
@@ -101,12 +109,16 @@ function App() {
                                     <Route path="/expenses" element={<Expenses />} />
                                     <Route path="/reports/*" element={<ReportsPage />} />
                                     <Route path="/admin/academic-year" element={<AcademicYearAdmin />} />
-                                    <Route path="/bulkpromotion" element={<BulkPromotion />} />
                                     <Route path="/students/:id/statement" element={<FeeStatement />} />
                                     <Route path="/receipts/:paymentId" element={<PaymentReceipt />} />
                                     <Route path="/dashboard/admin/pending-fees" element={<PendingFees />} />
+                                    <Route path="/dashboard/admin/class-fee-summary" element={<ClassFeeSummary />} />
                                     <Route path="/students/admission/print" element={<AdmissionPrint />} />
                                     <Route path="settings" element={<SettingsPage />} />
+                                    <Route path="/admin/system-operations" element={<SystemOperations />} />
+                                    <Route path="/collection-desk" element={<CollectionDesk />} />
+                                    <Route path="/supplies" element={<SupplyManager />} />
+                                    <Route path="/trips" element={<TripManager />} />
                                   </Route>
 
                                   {/* ===== TEACHER AREA ===== */}
@@ -131,7 +143,8 @@ function App() {
                   </TeacherProvider>
                 </SectionProvider>
               </ClassProvider>
-            </FeeStructureProvider>
+              </FeeStructureProvider>
+            </FinanceProvider>
           </FeeLedgerProvider>
         </AcademicYearProvider>
       </AuthProvider>

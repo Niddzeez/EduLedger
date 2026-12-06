@@ -1,5 +1,3 @@
-import type { Class } from "../types/Class";
-
 function ClassCard(){
 
     return(

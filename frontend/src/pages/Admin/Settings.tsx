@@ -66,16 +66,12 @@ function SettingsPage() {
 
       const confirmed = window.confirm(
         `Closing the academic year will:\n
-• Run promotions (if not already run)
 • Lock the academic year
 • Make all data read-only\n
+Promotion is a separate one-time action in this Settings page.\n
 This action CANNOT be undone.\n\nContinue?`
       );
       if (!confirmed) return;
-
-      if (!promotionLocked) {
-        await apiClient.post(`/api/academic-years/${academicYearId}/run-promotion`);
-      }
 
       addLog(
         "ACADEMIC_YEAR_CLOSED",

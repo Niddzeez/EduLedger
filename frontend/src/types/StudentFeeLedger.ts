@@ -10,4 +10,6 @@ export type StudentFeeLedger = {
   academicSessionId: string     // '2025-26'
   baseComponents: FeeComponentSnapshot[]
   createdAt: string
+  /** Normalized-finance compatibility field used by year summary lists. */
+  pending?: number
 }

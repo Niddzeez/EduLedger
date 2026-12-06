@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../../../services/apiClient";
 import "../../../components/print/report-print.css";
 import { printReport } from "../Utils/PrintUtils";
-import { toShortAcademicYear } from "../Utils/reportDateUtils";
 
 type Props = {
     academicYear: string;
+    academicSessionId: string;
     fromDate?: string;
     toDate?: string;
     periodLabel: string;
@@ -30,6 +30,7 @@ interface IncomeReportData {
 
 function IncomeReport({
     academicYear,
+    academicSessionId,
     fromDate,
     toDate,
     periodLabel,
@@ -47,13 +48,13 @@ function IncomeReport({
                 setError(null);
 
                 const params = new URLSearchParams();
-                params.append("year", toShortAcademicYear(academicYear));
+                params.append("academicSessionId", academicSessionId);
 
                 if (fromDate) params.append("fromDate", fromDate);
                 if (toDate) params.append("toDate", toDate);
 
                 const res = await apiClient.get<IncomeReportData>(
-                    `/api/reports/income?${params.toString()}`
+                    `/api/financial-reports/income?${params.toString()}`
                 );
 
                 setData(res);
@@ -65,7 +66,7 @@ function IncomeReport({
         };
 
         fetchReport();
-    }, [academicYear, fromDate, toDate]);
+    }, [academicYear, academicSessionId, fromDate, toDate]);
 
     if (loading) return <p>Loading income report...</p>;
     if (error) return <p className="error">{error}</p>;

@@ -11,7 +11,12 @@ import { isUUID } from "../../shared/validators";
 import { ClassModel } from "../../identity/models/Class.model";
 import { Student } from "../../identity/models/Student.model";
 import { feeStructureService } from "../services/feeStructure.service";
-import { createLedgerIfEligible } from "../services/ledger.service";
+import {
+    closeNormalizedAcademicSession,
+    createNormalizedCharge,
+    provisionFinancialAccount,
+} from "../services/normalizedFinance.service";
+import { getNormalizedPendingFees } from "../services/normalizedReports.service";
 
 /**
  * Canonical class ordering — must match seedClasses.ts.
@@ -79,23 +84,22 @@ router.post("/:id/close", requireRole("ADMIN"), async (req: Request, res: Respon
             throw new ValidationError("'id' must be a valid academic session UUID");
         }
 
-        const pool = getPool();
-
-        const { rowCount } = await pool.query(
-            `
-            UPDATE academic_sessions
-            SET is_closed = TRUE,
-                closed_at = NOW()
-            WHERE id = $1
-            `,
-            [id]
+        const studentDocuments = await Student.find()
+            .select("_id status")
+            .lean();
+        const activeStudentIds = new Set(
+            studentDocuments
+                .filter((student) => student.status === "Active")
+                .map((student) => String(student._id))
         );
 
-        if (rowCount === 0) {
-            throw new NotFoundError("Academic session", id);
-        }
+        const result = await closeNormalizedAcademicSession({
+            academicSessionId: id,
+            activeStudentIds,
+            performedBy: req.user?.userId ?? "UNKNOWN_USER",
+        });
 
-        res.status(204).send();
+        res.json({ success: true, ...result });
     } catch (err) {
         const { status, body } = toErrorResponse(err);
         res.status(status).json(body);
@@ -110,22 +114,9 @@ router.post("/:id/close", requireRole("ADMIN"), async (req: Request, res: Respon
 router.get("/:id/pending-summary", async (req, res) => {
     try {
         const { id } = req.params;
-        const pool = getPool();
-        const result = await pool.query(
-            `
-      SELECT COUNT(*)::int AS pending_count
-      FROM ledger_summary ls
-      JOIN student_fee_ledgers l
-        ON l.id = ls.ledger_id
-      WHERE l.academic_session_id = $1
-      AND (ls.base_total + ls.adjustments_total - ls.paid_total) > 0
-      `,
-            [id]
-        );
-
-        return res.json({
-            pendingCount: result.rows[0].pending_count,
-        });
+        if (!isUUID(id)) throw new ValidationError("'id' must be a valid academic session UUID");
+        const rows = await getNormalizedPendingFees(id);
+        return res.json({ pendingCount: rows.length });
     } catch (err) {
         console.error("Failed to compute pending balances:", err);
         res.status(500).json({
@@ -380,12 +371,19 @@ router.post("/:id/run-promotion", requireRole("ADMIN"), async (req: Request, res
 
             if (!baseComponents || baseComponents.length === 0) continue;
 
-            await createLedgerIfEligible({
-                studentId: student.studentId,
-                classId: student.classId,
-                academicSessionId: nextAcademicSessionId, // 🔥 FIXED
-                baseComponents,
-            });
+            await provisionFinancialAccount(student.studentId);
+            for (const component of baseComponents) {
+                await createNormalizedCharge({
+                    studentId: student.studentId,
+                    academicSessionId: nextAcademicSessionId,
+                    category: "TUITION",
+                    sourceType: "FEE_STRUCTURE",
+                    sourceEntityId: undefined,
+                    description: component.name,
+                    amount: Number(component.amount),
+                    createdBy: req.user?.userId ?? "UNKNOWN_USER",
+                });
+            }
         }
 
         // ── 11. Lock promotion ──────────────────────────────────────────────

@@ -9,6 +9,7 @@ import type { ExpenseRow } from "../types";
  */
 export const mapExpense = (row: ExpenseRow) => ({
     id: row.id,
+    academicSessionId: row.academic_session_id,
     category: row.category,
     description: row.description,
     amount: Number(row.amount),

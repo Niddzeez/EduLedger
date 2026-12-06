@@ -30,7 +30,7 @@ import { logFinancialEvent } from "../audit/audit.service";
  */
 export async function getAllSessions(): Promise<AcademicSessionRow[]> {
     const { rows } = await getPool().query<AcademicSessionRow>(
-        `SELECT id, name, start_date, end_date, is_closed, closed_at, created_at
+        `SELECT id, name, start_date, end_date, is_closed, is_promotion_locked, closed_at, created_at
      FROM   academic_sessions
      ORDER  BY start_date DESC`
     );
@@ -45,7 +45,7 @@ export async function getSessionByName(
     name: string
 ): Promise<AcademicSessionRow | null> {
     const { rows } = await getPool().query<AcademicSessionRow>(
-        `SELECT id, name, start_date, end_date, is_closed, closed_at, created_at
+        `SELECT id, name, start_date, end_date, is_closed, is_promotion_locked, closed_at, created_at
      FROM   academic_sessions
      WHERE  name = $1`,
         [name]
@@ -63,7 +63,7 @@ export async function closeAcademicYear(
         `UPDATE academic_sessions
          SET is_closed = true, closed_at = NOW()
          WHERE id = $1
-         RETURNING id, name, start_date, end_date, is_closed, closed_at, created_at`,
+         RETURNING id, name, start_date, end_date, is_closed, is_promotion_locked, closed_at, created_at`,
         [id]
     );
     if (rows.length === 0) {

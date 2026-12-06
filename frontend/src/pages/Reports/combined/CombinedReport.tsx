@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../../../services/apiClient";
 import "../../../components/print/report-print.css";
 import { printReport } from "../Utils/PrintUtils";
-import { toShortAcademicYear } from "../Utils/reportDateUtils";
 
 type Props = {
     academicYear: string;
+    academicSessionId: string;
     fromDate?: string;
     toDate?: string;
     periodLabel: string;
@@ -42,6 +42,7 @@ interface CombinedReportData {
 
 function CombinedReport({
     academicYear,
+    academicSessionId,
     fromDate,
     toDate,
     periodLabel,
@@ -63,13 +64,13 @@ function CombinedReport({
                 setError(null);
 
                 const params = new URLSearchParams();
-                params.append("year", toShortAcademicYear(academicYear));
+                params.append("academicSessionId", academicSessionId);
 
                 if (fromDate) params.append("fromDate", fromDate);
                 if (toDate) params.append("toDate", toDate);
 
                 const res = await apiClient.get<CombinedReportData>(
-                    `/api/reports/combined?${params.toString()}`
+                    `/api/financial-reports/combined?${params.toString()}`
                 );
 
                 setData(res);
@@ -88,12 +89,11 @@ function CombinedReport({
 
         fetchReport();
 
-    }, [academicYear, fromDate, toDate]);
+    }, [academicYear, academicSessionId, fromDate, toDate]);
 
     if (loading) return <p>Loading combined report...</p>;
     if (error) return <p className="error">{error}</p>;
     if (!data) return null;
-    console.log("INCOME DATA:", data.incomes);
 
     const categorySummaryMap = data.expenses.reduce((acc, e) => {
         const amount = Number(e.amount); // 🔥 FORCE NUMBER

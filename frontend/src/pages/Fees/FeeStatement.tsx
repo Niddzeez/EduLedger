@@ -3,104 +3,49 @@ import { useEffect, useState } from "react";
 import { useStudents } from "../../context/StudentContext";
 import { useClasses } from "../../context/ClassContext";
 import { useSections } from "../../context/SectionContext";
-import { useFeeLedger } from "../../context/FeeLedgerContext";
+import { useFinance } from "../../context/FinanceContext";
+import { summarizeAccount, type FinancialAccountSnapshot } from "../../types/Finance";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import { printReport } from "../Reports/Utils/PrintUtils";
 import "../../styles/FeeStatement.css";
-import { apiClient } from "../../services/apiClient";
-
-type FeeComponent = {
-    name: string;
-    amount: number;
-};
 
 function FeeStatement() {
     const { id } = useParams<{ id: string }>();
-
     const { students } = useStudents();
     const { classes } = useClasses();
     const { sections } = useSections();
-    const {
-        getLedgerByStudentYear,
-        getLedgerSummary,
-        payments,
-        adjustments,
-        getReceiptNumber,
-    } = useFeeLedger();
+    const { getAccountSnapshot } = useFinance();
     const { activeYear } = useAcademicYear();
-
-    const student = students.find((s) => s.id === id);
-
-    const [ledger, setLedger] = useState<any>(null);
-    const [summaryRaw, setSummaryRaw] = useState<any>(null);
+    const student = students.find((item) => item.id === id);
+    const [account, setAccount] = useState<FinancialAccountSnapshot | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (!student) return;
-
-        const fetchData = async () => {
-            try {
-                const ledgerData = await getLedgerByStudentYear(student.id, activeYear?.id || "");
-
-                if (!ledgerData) {
-                    setLedger(null);
-                    return;
-                }
-                const fullLedger = await apiClient.get<any>(`/api/ledgers/${ledgerData.id}`);
-                setLedger(fullLedger);
-
-                const summary = await getLedgerSummary(ledgerData.id);
-                setSummaryRaw(summary);
-            } catch (err) {
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchData();
-    }, [student]);
+        if (!student || !activeYear?.id) return;
+        let mounted = true;
+        setLoading(true);
+        getAccountSnapshot(student.id, activeYear.id).then((snapshot) => {
+            if (mounted) setAccount(snapshot);
+        }).catch(() => {
+            if (mounted) setAccount(null);
+        }).finally(() => {
+            if (mounted) setLoading(false);
+        });
+        return () => { mounted = false; };
+    }, [student?.id, activeYear?.id, getAccountSnapshot]);
 
     if (!student) return <p>Student not found.</p>;
     if (loading) return <p>Loading...</p>;
-    if (!ledger) return <p>No ledger for selected academic year.</p>;
+    if (!account) return <p>No financial account for the selected academic year.</p>;
 
-    // ✅ Compute values from backend summary
-    const finalFee =
-        (summaryRaw?.baseTotal || 0) +
-        (summaryRaw?.adjustmentsTotal || 0);
-
-    const paidTotal = summaryRaw?.paidTotal || 0;
-    const pending = Math.max(0, finalFee - paidTotal);
-
-    const status =
-        pending === 0
-            ? "PAID"
-            : paidTotal === 0
-            ? "UNPAID"
-            : "PARTIAL";
-
-    const summary = {
-        finalFee,
-        paidTotal,
-        pending,
-        status,
-    };
-
-    const studentPayments = payments.filter(
-        (p) => p.ledgerId === ledger.id
-    );
-
-    const studentAdjustments = adjustments.filter(
-        (a) => a.ledgerId === ledger.id
-    );
-
-    const cls = classes.find((c) => c.id === ledger.classId);
-    const sec = sections.find((s) => s.id === student.sectionID);
-
-    /* =========================
-       PRINT DATA
-    ========================= */
+    const summary = summarizeAccount(account);
+    const cls = classes.find((item) => item.id === student.classID);
+    const sec = sections.find((item) => item.id === student.sectionID);
+    const payments = account.payments;
+    const adjustments = account.adjustments;
+    const charges = account.charges.filter((charge) => !charge.voidedAt);
+    const money = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+    const shortId = (value: string) => value.slice(0, 8).toUpperCase();
 
     const printData = {
         title: "Fee Statement",
@@ -108,184 +53,44 @@ function FeeStatement() {
             academicYear: activeYear?.name || "-",
             studentName: `${student.firstName} ${student.lastName}`,
             reportType: "STATEMENT" as const,
-            granularity: "YEARLY" as const, // ✅ REQUIRED
-            periodLabel: activeYear?.name || "-", // ✅ REQUIRED
+            granularity: "YEARLY" as const,
+            periodLabel: activeYear?.name || "-",
         },
         sections: [
-            {
-                title: "Student Details",
-                headers: ["Field", "Value"],
-                rows: [
-                    {
-                        columns: ["Name", `${student.firstName} ${student.lastName}`],
-                    },
-                    {
-                        columns: ["Class", cls?.ClassName ?? "-"],
-                    },
-                    {
-                        columns: ["Section", sec?.name ?? "-"],
-                    },
-                ],
-            },
-
-            {
-                title: "Fee Breakdown",
-                headers: ["Fee Component", "Amount"],
-                rows: ledger.baseComponents.map((c: FeeComponent) => ({
-                    columns: [c.name, `₹${c.amount}`],
-                })),
-            },
-
-            ...(studentAdjustments.length > 0
-                ? [
-                      {
-                          title: "Adjustments",
-                          headers: ["Type", "Amount"],
-                          rows: studentAdjustments.map((a) => ({
-                              columns: [
-                                  a.type,
-                                  `${a.amount < 0 ? "-" : "+"}₹${Math.abs(a.amount)}`,
-                              ],
-                          })),
-                      },
-                  ]
-                : []),
-
-            ...(studentPayments.length > 0
-                ? [
-                      {
-                          title: "Payments",
-                          headers: ["Receipt No", "Date", "Mode", "Amount"],
-                          rows: studentPayments.map((p) => ({
-                              columns: [
-                                  getReceiptNumber(p.id),
-                                  new Date(p.createdAt).toLocaleDateString(),
-                                  p.mode,
-                                  `₹${p.amount}`,
-                              ],
-                          })),
-                      },
-                  ]
-                : []),
-
-            {
-                title: "Summary",
-                headers: ["Metric", "Value"],
-                rows: [
-                    { columns: ["Total Fee", `₹${summary.finalFee}`] },
-                    { columns: ["Paid", `₹${summary.paidTotal}`] },
-                    { columns: ["Pending", `₹${summary.pending}`] },
-                    { columns: ["Status", summary.status] },
-                ],
-            },
+            { title: "Student Details", headers: ["Field", "Value"], rows: [
+                { columns: ["Name", `${student.firstName} ${student.lastName}`] },
+                { columns: ["Class", cls?.ClassName ?? "-"] },
+                { columns: ["Section", sec?.name ?? "-"] },
+            ] },
+            { title: "Fee Breakdown", headers: ["Fee Component", "Category", "Amount", "Outstanding"], rows: charges.map((charge) => ({
+                columns: [charge.description, charge.category, money(charge.amount), money(charge.outstandingAmount)],
+            })) },
+            ...(adjustments.length > 0 ? [{ title: "Adjustments", headers: ["Type", "Reason", "Amount"], rows: adjustments.map((adjustment) => ({
+                columns: [adjustment.type, adjustment.reason, money(adjustment.amount)],
+            })) }] : []),
+            ...(payments.length > 0 ? [{ title: "Payments", headers: ["Payment ID", "Date", "Mode", "Amount"], rows: payments.map((payment) => ({
+                columns: [shortId(payment.id), new Date(payment.receivedAt).toLocaleDateString(), payment.mode, money(payment.amount)],
+            })) }] : []),
+            { title: "Summary", headers: ["Metric", "Value"], rows: [
+                { columns: ["Total Charges", money(summary.totalCharges)] },
+                { columns: ["Adjustments", money(summary.adjustments)] },
+                { columns: ["Net Charges", money(summary.netCharges)] },
+                { columns: ["Paid", money(summary.paid)] },
+                { columns: ["Outstanding", money(summary.outstanding)] },
+                { columns: ["Status", summary.status] },
+            ] },
         ],
     };
 
-if (!ledger) return <p>No ledger for selected academic year.</p>;
-if (!ledger.baseComponents) return <p>Loading fee details...</p>;  // ✅ add this
-
-    return (
-        <div className="statement-page">
-            {/* Header */}
-            <div className="statement-header">
-                <h1>Smart Kids Academy</h1>
-                <p>Fee Statement</p>
-                <p>Academic Year: {activeYear?.name || "-"}</p>
-            </div>
-
-            {/* Student Info */}
-            <div className="statement-section">
-                <h3>Student Details</h3>
-                <p>
-                    <strong>Name:</strong> {student.firstName} {student.lastName}
-                </p>
-                <p>
-                    <strong>Class:</strong> Class {cls?.ClassName}
-                </p>
-                <p>
-                    <strong>Section:</strong> {sec?.name ?? "—"}
-                </p>
-            </div>
-
-            {/* Fee Breakdown */}
-            <div className="statement-section">
-                <h3>Fee Breakdown</h3>
-                <table>
-                    <tbody>
-                        {ledger.baseComponents.map((c: FeeComponent) => (
-                            <tr key={c.name}>
-                                <td>{c.name}</td>
-                                <td>₹{c.amount}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-
-            {/* Adjustments */}
-            {studentAdjustments.length > 0 && (
-                <div className="statement-section">
-                    <h3>Adjustments</h3>
-                    <table>
-                        <tbody>
-                            {studentAdjustments.map((a) => (
-                                <tr key={a.id}>
-                                    <td>{a.type}</td>
-                                    <td>
-                                        {a.amount < 0 ? "-" : "+"}₹{Math.abs(a.amount)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-
-            {/* Payments */}
-            {studentPayments.length > 0 && (
-                <div className="statement-section">
-                    <h3>Payments</h3>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Receipt No</th>
-                                <th>Date</th>
-                                <th>Mode</th>
-                                <th>Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {studentPayments.map((p) => (
-                                <tr key={p.id}>
-                                    <td>{getReceiptNumber(p.id)}</td>
-                                    <td>
-                                        {new Date(p.createdAt).toLocaleDateString()}
-                                    </td>
-                                    <td>{p.mode}</td>
-                                    <td>₹{p.amount}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-
-            {/* Summary */}
-            <div className="statement-summary">
-                <p><strong>Total Fee:</strong> ₹{summary.finalFee}</p>
-                <p><strong>Paid:</strong> ₹{summary.paidTotal}</p>
-                <p><strong>Pending:</strong> ₹{summary.pending}</p>
-                <p><strong>Status:</strong> {summary.status}</p>
-            </div>
-
-            {/* Print */}
-            <div className="print-actions">
-                <button onClick={() => printReport(printData)}>
-                    Print / Save as PDF
-                </button>
-            </div>
-        </div>
-    );
+    return <div className="statement-page">
+        <div className="statement-header"><h1>Smart Kids Academy</h1><p>Fee Statement</p><p>Academic Year: {activeYear?.name || "-"}</p></div>
+        <div className="statement-section"><h3>Student Details</h3><p><strong>Name:</strong> {student.firstName} {student.lastName}</p><p><strong>Class:</strong> {cls?.ClassName ?? "-"}</p><p><strong>Section:</strong> {sec?.name ?? "—"}</p></div>
+        <div className="statement-section"><h3>Fee Breakdown</h3><table><thead><tr><th>Component</th><th>Category</th><th>Amount</th><th>Outstanding</th></tr></thead><tbody>{charges.map((charge) => <tr key={charge.id}><td>{charge.description}</td><td>{charge.category}</td><td>{money(charge.amount)}</td><td>{money(charge.outstandingAmount)}</td></tr>)}</tbody></table></div>
+        {adjustments.length > 0 && <div className="statement-section"><h3>Adjustments</h3><table><tbody>{adjustments.map((adjustment) => <tr key={adjustment.id}><td>{adjustment.type} — {adjustment.reason}</td><td>{money(adjustment.amount)}</td></tr>)}</tbody></table></div>}
+        {payments.length > 0 && <div className="statement-section"><h3>Payments</h3><table><thead><tr><th>Payment ID</th><th>Date</th><th>Mode</th><th>Amount</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td>{shortId(payment.id)}</td><td>{new Date(payment.receivedAt).toLocaleDateString()}</td><td>{payment.mode}</td><td>{money(payment.amount)}</td></tr>)}</tbody></table></div>}
+        <div className="statement-summary"><p><strong>Total Charges:</strong> {money(summary.totalCharges)}</p><p><strong>Adjustments:</strong> {money(summary.adjustments)}</p><p><strong>Net Charges:</strong> {money(summary.netCharges)}</p><p><strong>Paid:</strong> {money(summary.paid)}</p><p><strong>Outstanding:</strong> {money(summary.outstanding)}</p><p><strong>Status:</strong> {summary.status}</p></div>
+        <div className="print-actions"><button onClick={() => printReport(printData)}>Print / Save as PDF</button></div>
+    </div>;
 }
 
 export default FeeStatement;

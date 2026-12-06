@@ -27,8 +27,12 @@ function AdminLayout() {
         <NavLink to="/teachersForm" className="nav-link">Add Teacher</NavLink>
         <NavLink to="/allclasses" className="nav-link">Classes</NavLink>
         <NavLink to="/feestructure" className="nav-link">Fee Structure</NavLink>
+        <NavLink to="/collection-desk" className="nav-link">Collection Desk</NavLink>
+        <NavLink to="/supplies" className="nav-link">Stationery & Uniforms</NavLink>
+        <NavLink to="/trips" className="nav-link">School Trips</NavLink>
         <NavLink to="/expenses" className="nav-link">Expenses</NavLink>
         <NavLink to="/settings" className="nav-link">Settings</NavLink>
+        <NavLink to="/admin/system-operations" className="nav-link">System Operations</NavLink>
       </nav>
     </>
   );

@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { useFeeLedger } from "../../context/FeeLedgerContext";
 import InputBox from "../../components/FormInputBoxes";
 import "../../styles/Expenses.css";
 import { useAcademicYear } from "../../context/AcademicYearContext";
@@ -14,6 +13,7 @@ type ExpenseCategory =
 
 interface Expense {
   id:          string;
+  academicSessionId: string | null;
   category:    string;
   description: string;
   amount:      number;
@@ -43,7 +43,6 @@ const CATEGORY_ICON: Record<string, string> = {
 };
 
 function Expenses() {
-  const { addExpense }                       = useFeeLedger();
   const { isYearClosed, activeYear }         = useAcademicYear();
 
   /* ── Form state ── */
@@ -73,7 +72,7 @@ function Expenses() {
     try {
       setLoading(true);
       setError(null);
-      const params = new URLSearchParams({ year: activeYear.name });
+      const params = new URLSearchParams({ academicSessionId: activeYear.id });
       if (filterCategory) params.append("category", filterCategory);
       if (fromDate)        params.append("from", fromDate);
       if (toDate)          params.append("to",   toDate);
@@ -98,9 +97,14 @@ function Expenses() {
 
   const handleAddExpense = async () => {
     if (submitting) return;
+    if (!activeYear?.id) {
+      alert("Select an academic year before recording an expense.");
+      return;
+    }
     try {
       setSubmitting(true);
-      await addExpense({
+      await apiClient.post("/api/expenses", {
+        academicSessionId: activeYear.id,
         category:    form.category,
         description: form.description,
         amount:      Number(form.amount),

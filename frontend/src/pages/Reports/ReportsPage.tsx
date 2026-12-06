@@ -167,6 +167,7 @@ function ReportsPage() {
               {category === "INCOME" && (      // ✅ unified components from main
                 <IncomeReport
                   academicYear={academicYear}
+                  academicSessionId={activeYear?.id ?? ""}
                   fromDate={boundaries.fromDateStr}
                   toDate={boundaries.toDateStr}
                   periodLabel={boundaries.periodLabel}
@@ -175,6 +176,7 @@ function ReportsPage() {
               {category === "EXPENSE" && (
                 <ExpenseReport
                   academicYear={academicYear}
+                  academicSessionId={activeYear?.id ?? ""}
                   fromDate={boundaries.fromDateStr}
                   toDate={boundaries.toDateStr}
                   periodLabel={boundaries.periodLabel}
@@ -183,6 +185,7 @@ function ReportsPage() {
               {category === "COMBINED" && (
                 <CombinedReport
                   academicYear={academicYear}
+                  academicSessionId={activeYear?.id ?? ""}
                   fromDate={boundaries.fromDateStr}
                   toDate={boundaries.toDateStr}
                   periodLabel={boundaries.periodLabel}
@@ -198,7 +201,10 @@ function ReportsPage() {
           {role && can(role, "VIEW_REPORTS") && academicYear && (
             <div className="reports-table-wrapper">
               <div className="reports-table-card">
-                <YearEndStatement academicYear={academicYear} />
+                <YearEndStatement
+                  academicYear={academicYear}
+                  academicSessionId={activeYear?.id ?? ""}
+                />
               </div>
             </div>
           )}

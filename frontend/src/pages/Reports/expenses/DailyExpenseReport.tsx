@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useFeeLedger } from "../../../context/FeeLedgerContext";
 import { getAcademicYearRange } from "../Utils/reportDateUtils";
 import "../../../components/print/report-print.css";
-import { printReport } from "../Utils/printUtils";
+import { printReport } from "../Utils/PrintUtils";
 
 type Props = {
     academicYear: string;

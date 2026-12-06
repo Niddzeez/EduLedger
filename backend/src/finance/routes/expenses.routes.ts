@@ -5,6 +5,7 @@ import { toErrorResponse, ValidationError } from "../../shared/error";
 import {
     validateExpenseCategory,
     validateExpenseMode,
+    isUUID,
 } from "../../shared/validators";
 import { requireRole } from "../../auth/middleware/requireRole";
 
@@ -19,6 +20,7 @@ const router = Router();
 // Returns school expenses, optionally filtered by category and/or date range.
 //
 // Query parameters (all optional):
+//   ?academicSessionId=<uuid>
 //   ?category=SALARY|UTILITY|MAINTENANCE|PURCHASE|OTHER
 //   ?from=YYYY-MM-DD
 //   ?to=YYYY-MM-DD
@@ -33,6 +35,13 @@ router.get("/", async (req: Request, res: Response) => {
         const category = typeof req.query.category === "string"
             ? req.query.category
             : undefined;
+
+        const academicSessionId = typeof req.query.academicSessionId === "string"
+            ? req.query.academicSessionId
+            : undefined;
+        if (academicSessionId && !isUUID(academicSessionId)) {
+            throw new ValidationError("'academicSessionId' must be a valid UUID");
+        }
 
         const from = typeof req.query.from === "string"
             ? req.query.from
@@ -50,7 +59,7 @@ router.get("/", async (req: Request, res: Response) => {
             ? parseInt(req.query.offset, 10)
             : undefined;
 
-        const rows = await getExpenses({ category, from, to, limit, offset });
+        const rows = await getExpenses({ academicSessionId, category, from, to, limit, offset });
         res.json(rows.map(mapExpense));
     } catch (err) {
         const { status, body } = toErrorResponse(err);
@@ -74,8 +83,12 @@ router.post("/", requireRole("ADMIN"), async (req: Request, res: Response) => {
     try {
         const {
             category, description, amount, expenseDate,
-            paidTo, mode, recordedBy, reference,
+            paidTo, mode, recordedBy, reference, academicSessionId,
         } = req.body;
+
+        if (typeof academicSessionId !== "string" || !isUUID(academicSessionId)) {
+            throw new ValidationError("'academicSessionId' must be a valid UUID");
+        }
 
         // --- Validate category ---
         const validatedCategory = validateExpenseCategory(category);
@@ -117,6 +130,7 @@ router.post("/", requireRole("ADMIN"), async (req: Request, res: Response) => {
             : undefined;
 
         const row = await createExpense({
+            academicSessionId,
             category: validatedCategory,
             description: description.trim(),
             amount,

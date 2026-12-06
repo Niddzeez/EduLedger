@@ -18,9 +18,22 @@ router.get("/", async (req: Request, res: Response) => {
     const skip = (page - 1) * limit;
 
     const status = req.query.status as string | undefined;
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
     const filter: any = {};
     if (status) filter.status = status;
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const expression = new RegExp(escaped, "i");
+      filter.$or = [
+        { firstName: expression },
+        { lastName: expression },
+        { phoneNumber: expression },
+        { email: expression },
+        { "father.name": expression },
+        { "mother.name": expression },
+      ];
+    }
 
     const [students, total] = await Promise.all([
       Student.find(filter)

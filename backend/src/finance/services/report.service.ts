@@ -185,6 +185,56 @@ export async function getReceiptData(
     return rows[0] ?? null;
 }
 
+export interface NormalizedReceiptDataRow {
+    payment_id: string;
+    student_id: string;
+    amount: string;
+    mode: string;
+    reference: string | null;
+    collected_by: string;
+    received_at: Date;
+    academic_year: string;
+    receipt_seq: string;
+}
+
+export async function getNormalizedReceiptData(
+    paymentId: string
+): Promise<NormalizedReceiptDataRow | null> {
+    const { rows } = await getPool().query<NormalizedReceiptDataRow>(
+        `WITH payment_sessions AS (
+            SELECT
+                fp.id AS payment_id,
+                fp.student_id,
+                fp.amount,
+                fp.mode,
+                fp.reference,
+                fp.collected_by,
+                fp.received_at,
+                COALESCE(MIN(s.name), 'Unknown') AS academic_year
+            FROM financial_payments fp
+            LEFT JOIN payment_allocations pa ON pa.payment_id = fp.id
+            LEFT JOIN financial_charges fc ON fc.id = pa.charge_id
+            LEFT JOIN academic_sessions s ON s.id = fc.academic_session_id
+            WHERE fp.voided_at IS NULL
+            GROUP BY fp.id, fp.student_id, fp.amount, fp.mode,
+                     fp.reference, fp.collected_by, fp.received_at
+         ), numbered AS (
+            SELECT
+                payment_sessions.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY academic_year
+                    ORDER BY received_at ASC, payment_id ASC
+                ) AS receipt_seq
+            FROM payment_sessions
+         )
+         SELECT *
+         FROM numbered
+         WHERE payment_id = $1`,
+        [paymentId]
+    );
+    return rows[0] ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Phase 6: Direct Reporting APIs
 // ---------------------------------------------------------------------------

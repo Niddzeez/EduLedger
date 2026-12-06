@@ -7,6 +7,7 @@ import CalendarKPI from "./CalendarKPI";
 
 interface DashboardOverview {
   totalStudents:    number;
+  totalCharged:     number;
   totalCollected:   number;
   totalPending:     number;
   totalAdjustments: number;
@@ -43,10 +44,10 @@ function DashboardKPIs() {
 
         const [overviewRes, collectionsRes] = await Promise.all([
           apiClient.get<DashboardOverview>(
-            `/api/dashboard/overview?year=${activeYear.id}`
+            `/api/financial-reports/summary?academicSessionId=${activeYear.id}`
           ),
           apiClient.get<MonthlyCollection[]>(
-            `/api/dashboard/monthly-collections?year=${activeYear.id}`
+            `/api/financial-reports/monthly-collections?academicSessionId=${activeYear.id}`
           ),
         ]);
 
@@ -59,7 +60,7 @@ function DashboardKPIs() {
       }
     }
     fetchDashboard();
-    interval = setInterval(fetchDashboard, 5000);
+    interval = setInterval(fetchDashboard, 60000);
 
   return () => clearInterval(interval);
   }, [activeYear?.id]);
@@ -71,8 +72,6 @@ function DashboardKPIs() {
   if (loading)   return <div className="kpi-loading">Loading Dashboard Data…</div>;
   if (error)     return <div className="kpi-error">Error loading dashboard: {error}</div>;
   if (!overview) return null;
-
-  console.log("API RESPONSE:", overview);
 
   /* =========================
      Render
@@ -96,7 +95,7 @@ function DashboardKPIs() {
           <p className="kpi-card-value">
             ₹{overview.totalCollected.toLocaleString("en-IN")}
           </p>
-          <span className="kpi-card-sub">Academic Year {activeYear?.name}</span>
+            <span className="kpi-card-sub">Collected in {activeYear?.name}</span>
         </div>
 
         {/* Total Expense */}
@@ -109,7 +108,7 @@ function DashboardKPIs() {
           <p className="kpi-card-value">
             ₹{overview.totalExpenses.toLocaleString("en-IN")}
           </p>
-          <span className="kpi-card-sub">Academic Year {activeYear?.name}</span>
+            <span className="kpi-card-sub">Recorded in {activeYear?.name}</span>
         </div>
 
         {/* Net Balance */}
@@ -122,7 +121,7 @@ function DashboardKPIs() {
           <p className="kpi-card-value">
             ₹{overview.netBalance.toLocaleString("en-IN")}
           </p>
-          <span className="kpi-card-sub">Income − Expense</span>
+            <span className="kpi-card-sub">Collected income − expenses</span>
         </div>
 
       </div>
@@ -143,7 +142,7 @@ function DashboardKPIs() {
               <div className="kpi-sec-icon">🎓</div>
             </div>
             <p className="kpi-sec-value">{overview.totalStudents}</p>
-            <span className="kpi-sec-badge badge-income">● In active ledgers</span>
+            <span className="kpi-sec-badge badge-income">● Accounts with finance records</span>
           </div>
 
           {/* Total Adjustments */}
@@ -157,7 +156,7 @@ function DashboardKPIs() {
               ₹{overview.totalAdjustments.toLocaleString("en-IN")}
             </p>
             <span className="kpi-sec-badge badge-expense">
-              ↓ Academic Year {activeYear?.name}
+              ↓ Adjustments in {activeYear?.name}
             </span>
           </div>
 
@@ -172,7 +171,7 @@ function DashboardKPIs() {
               ₹{overview.totalPending.toLocaleString("en-IN")}
             </p>
             <span className="kpi-sec-badge badge-fees">
-              ⚠ Academic Year {activeYear?.name}
+              ⚠ Outstanding in {activeYear?.name}
             </span>
           </div>
 
@@ -188,7 +187,7 @@ function DashboardKPIs() {
               <div className="kpi-sec-icon">📋</div>
             </div>
             <p className="kpi-sec-value">{overview.studentsWithDues}</p>
-            <span className="kpi-sec-badge badge-dues">● Students with pending fees</span>
+            <span className="kpi-sec-badge badge-dues">● Students with outstanding balances</span>
           </div>
 
         </div>

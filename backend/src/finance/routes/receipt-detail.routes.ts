@@ -1,5 +1,8 @@
 import { Router, Request, Response } from "express";
-import { getReceiptData } from "../services/report.service";
+import {
+    getNormalizedReceiptData,
+    getReceiptData,
+} from "../services/report.service";
 import { toErrorResponse, NotFoundError, ValidationError } from "../../shared/error";
 import { isUUID } from "../../shared/validators";
 import {
@@ -26,7 +29,8 @@ router.get("/:paymentId", async (req: Request, res: Response) => {
             throw new ValidationError("'paymentId' must be a valid UUID");
         }
 
-        const data = await getReceiptData(paymentId);
+        const legacyData = await getReceiptData(paymentId);
+        const data = legacyData ?? await getNormalizedReceiptData(paymentId);
         if (!data) {
             throw new NotFoundError("Payment", paymentId);
         }
@@ -36,9 +40,10 @@ router.get("/:paymentId", async (req: Request, res: Response) => {
         const student = studentMap.get(data.student_id);
 
         let className = "Unknown";
-        if (data.class_id) {
-            const classMap = await getClassNameMap([data.class_id]);
-            className = classMap.get(data.class_id) ?? "Unknown";
+        const classId = "class_id" in data ? data.class_id : student?.classId;
+        if (classId) {
+            const classMap = await getClassNameMap([classId]);
+            className = classMap.get(classId) ?? "Unknown";
         }
 
         // Build deterministic receipt number: SKA-{startYear}-{seq}
@@ -46,6 +51,7 @@ router.get("/:paymentId", async (req: Request, res: Response) => {
         const startYear = data.academic_year.split("-")[0];
         const seq = String(data.receipt_seq).padStart(6, "0");
         const receiptNumber = `SKA-${startYear}-${seq}`;
+        const paymentDate = "created_at" in data ? data.created_at : data.received_at;
 
         res.json({
             receiptNumber,
@@ -59,9 +65,9 @@ router.get("/:paymentId", async (req: Request, res: Response) => {
             mode: data.mode,
             reference: data.reference ?? undefined,
             collectedBy: data.collected_by,
-            date: data.created_at instanceof Date
-                ? data.created_at.toISOString()
-                : String(data.created_at),
+            date: paymentDate instanceof Date
+                ? paymentDate.toISOString()
+                : String(paymentDate),
         });
     } catch (err) {
         const { status, body } = toErrorResponse(err);

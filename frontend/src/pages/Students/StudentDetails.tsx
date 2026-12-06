@@ -1,12 +1,15 @@
 import { useParams, useNavigate } from "react-router-dom";
 import type { Student } from "../../types/Student";
-import type { StudentFeeLedger } from "../../types/StudentFeeLedger";
+import type { FinancialAccountSnapshot } from "../../types/Finance";
+import { summarizeAccount } from "../../types/Finance";
+import type { SupplyOrder } from "../../types/Supply";
+import { apiClient } from "../../services/apiClient";
 import "../../styles/Students.css";                          // ✅ main CSS
 import { useStudents } from "../../context/StudentContext";
 import { useClasses } from "../../context/ClassContext";
 import { useSections } from "../../context/SectionContext";
 import { useState, useEffect } from "react";
-import { useFeeLedger } from "../../context/FeeLedgerContext";
+import { useFinance } from "../../context/FinanceContext";
 import { useFeeStructures } from "../../context/FeeStructureContext";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import { useAuth } from "../../context/AuthContext";
@@ -27,15 +30,7 @@ function StudentDetails() {
   const { sections, loadAllSections } = useSections();             // ✅ loadAllSections kept
   const { role, name } = useAuth();                     // ✅ name kept
 
-  const {
-    getLedgerByStudentYear,
-    getLedgerSummary,
-    payments,
-    adjustments,
-    addPayment,
-    addAdjustment,
-    upsertLedgerFromFeeStructure,
-  } = useFeeLedger();
+  const { getAccountSnapshot, refreshAccountSnapshot, recordPayment, addAdjustment } = useFinance();
 
   const {
     activeYear,
@@ -53,10 +48,9 @@ function StudentDetails() {
     if (yearId) setActiveYear(yearId);
   };
 
-  const { getActiveFeeStructure, feeStructures } = useFeeStructures();
+  const { getActiveFeeStructure } = useFeeStructures();
 
   const student: Student | undefined = students.find((s) => s.id === id);
-  if (!student) return <div className="student-detail-page">Student not found</div>;
 
   /* ── Local UI state ── */
   const [tempClassID, setTempClassID] = useState("");
@@ -69,15 +63,13 @@ function StudentDetails() {
     useState<"DISCOUNT" | "CONCESSION" | "WAIVER" | "EXTRA" | "LATE_FEE">("DISCOUNT");
   const [adjAmount, setAdjAmount] = useState("");
   const [adjReason, setAdjReason] = useState("");
+  const [adjScope, setAdjScope] = useState<"TUITION" | "STATIONERY" | "UNIFORM" | "TRIP" | "OTHER" | "ALL">("TUITION");
+  const [adjUnit, setAdjUnit] = useState<"FIXED" | "PERCENT">("PERCENT");
 
-  /* ── Ledger & derived data (async) ── */
-  const getNextAcademicYear = (year: string) => {
-    const [start, end] = year.split("-").map(Number);
-    return `${start + 1}-${end + 1}`;
-  };
-
-  const [ledger, setLedger] = useState<StudentFeeLedger | null>(null);
-  const [summary, setSummary] = useState<any>(null);
+  /* ── Financial account & derived data (async) ── */
+  const [account, setAccount] = useState<FinancialAccountSnapshot | null>(null);
+  const [summary, setSummary] = useState<ReturnType<typeof summarizeAccount> | null>(null);
+  const [supplyOrders, setSupplyOrders] = useState<SupplyOrder[]>([]);
 
   useEffect(() => {
     if (!student || !activeYear?.id) return;
@@ -85,73 +77,67 @@ function StudentDetails() {
 
     async function fetchData(studentId: string, yearId: string) {
       try {
-        const l = await getLedgerByStudentYear(studentId, yearId);
-        if (isActive && l) {
-          setLedger(l);
-          const s = await getLedgerSummary(l.id);
-          if (isActive) setSummary(s);
+        const [snapshot, orders] = await Promise.all([
+          getAccountSnapshot(studentId, yearId),
+          apiClient
+            .get<SupplyOrder[]>(`/api/supplies/orders?academicSessionId=${yearId}&studentId=${studentId}`)
+            .catch(() => [] as SupplyOrder[]),
+        ]);
+        if (isActive) setSupplyOrders(orders);
+        if (isActive && snapshot) {
+          setAccount(snapshot);
+          setSummary(summarizeAccount(snapshot));
         } else if (isActive) {
-          setLedger(null);
+          setAccount(null);
           setSummary(null);
+          setSupplyOrders([]);
         }
       } catch (e) {
-        console.error("Failed to fetch ledger details:", e);
+        console.error("Failed to fetch financial account details:", e);
       }
     }
     fetchData(student.id, activeYear.id);
     return () => { isActive = false; };
-  }, [student?.id, activeYear?.id, getLedgerByStudentYear, getLedgerSummary]);
+  }, [student?.id, activeYear?.id, getAccountSnapshot]);
 
-  const studentPayments = ledger ? payments.filter((p) => p.ledgerId === ledger.id) : [];
-  const studentAdjustments = ledger ? adjustments.filter((a) => a.ledgerId === ledger.id) : [];
-  const pendingAmount = summary?.pending ?? 0;
+  const studentPayments = account?.payments ?? [];
+  const studentAdjustments = account?.adjustments ?? [];
+  const studentCharges = account?.charges.filter((charge) => !charge.voidedAt) ?? [];
+  const supplyCharges = studentCharges.filter((charge) => charge.category === "STATIONERY" || charge.category === "UNIFORM");
+  const displayedCharges = [
+    ...studentCharges.filter((charge) => charge.category !== "STATIONERY" && charge.category !== "UNIFORM"),
+    ...(["STATIONERY", "UNIFORM"] as const).flatMap((category) => {
+      const categoryCharges = studentCharges.filter((charge) => charge.category === category);
+      if (categoryCharges.length === 0) return [];
+      return [{
+        id: `category-${category}`,
+        description: category === "STATIONERY" ? "Stationery" : "Uniform",
+        category,
+        amount: categoryCharges.reduce((total, charge) => total + charge.amount, 0),
+        allocatedTotal: categoryCharges.reduce((total, charge) => total + charge.allocatedTotal, 0),
+        outstandingAmount: categoryCharges.reduce((total, charge) => total + charge.outstandingAmount, 0),
+      }];
+    }),
+  ];
+  const pendingAmount = summary?.outstanding ?? 0;
+  const adjustmentBase = studentCharges
+    .filter((charge) => adjScope === "ALL" || charge.category === adjScope)
+    .reduce((total, charge) => total + charge.amount, 0);
 
   // ✅ Correct isReadOnly from main
-  const isReadOnly = academicYear !== activeYear?.name || isYearClosed(academicYear);
-  const isClassEditable = student.status === "Active";
+  const isReadOnly = academicYear !== activeYear?.name || isYearClosed(academicYearID);
+  const isPaymentReadOnly = academicYear !== activeYear?.name;
+  const isClassEditable = student?.status === "Active";
 
-  const assignedClass = orderedClasses.find((c) => c.id === student.classID);
-  const assignedSection = sections.find((s) => s.id === student.sectionID);
+  const assignedClass = orderedClasses.find((c) => c.id === student?.classID);
+  const assignedSection = sections.find((s) => s.id === student?.sectionID);
 
-  /* ── Ledger upsert ── */
+  /* ── Load assignment data; financial generation is an explicit admin action ── */
   useEffect(() => {
-    if (!student) return;
-    if (student.status !== "Active") return;
-    if (!student.classID) {
-      console.warn("[FeeSetup] student.classID is empty — assign a class first");
-      return;
-    }
+    if (student?.classID) loadAllSections();
+  }, [student?.classID, loadAllSections]);
 
-
-    const activeFeeStructure = getActiveFeeStructure(student.classID, academicYearID);
-    if (!activeFeeStructure) {
-      console.warn(
-        `[FeeSetup] No ACTIVE fee structure for classID="${student.classID}" year="${academicYear}".`
-      );
-      return;
-    }
-
-    upsertLedgerFromFeeStructure(
-      student.id,
-      student.classID,
-      academicYearID,                                              // ✅ UUID, not string
-      activeFeeStructure.components.map((c) => ({
-        name: c.name,
-        amount: c.amount,
-      }))
-    );
-
-    if (student.classID) loadAllSections();                        // ✅ kept from main
-  }, [
-    student?.id,
-    student?.classID,
-    student?.status,
-    academicYear,
-    feeStructures,                                                 // ✅ added from frontend
-    getActiveFeeStructure,
-    upsertLedgerFromFeeStructure,
-    //loadAllSections,
-  ]);
+  if (!student) return <div className="student-detail-page">Student not found</div>;
 
   /* ── Status handlers ── */
   const handleDeactivate = () => {
@@ -164,37 +150,6 @@ function StudentDetails() {
     if (!role || !can(role, "WITHDRAW_STUDENT")) { alert("You do not have permission to perform this action."); return; }
     UpdateStudentStatus(student.id, "Active");
     navigate("/students");
-  };
-
-  const getNextClassId = (currentClassId: string) => {
-    const sorted = [...orderedClasses].sort(             // ✅ orderedClasses not classes
-      (a, b) => Number(a.ClassName) - Number(b.ClassName)
-    );
-    const idx = sorted.findIndex((c) => c.id === currentClassId);
-    if (idx === -1 || idx === sorted.length - 1) return null;
-    return sorted[idx + 1].id;
-  };
-
-  const handlePromote = () => {
-    if (!role || !can(role, "PROMOTE_STUDENT")) {        // ✅ correct guard from main
-      alert("You do not have permission to perform this action.");
-      return;
-    }
-    if (!student.classID || student.status !== "Active") return;
-    const nextClassId = getNextClassId(student.classID);
-    if (!nextClassId) { alert("Student is already in the final class."); return; }
-    const nextAY = getNextAcademicYear(academicYear);
-    assignStudenttoSection(student.id, nextClassId, "");
-    const nextFS = getActiveFeeStructure(nextClassId, nextAY);
-    if (!nextFS) { console.warn("No active fee structure for promoted class/year."); return; }
-    const baseComponents = nextFS.components.reduce((acc, c) => {
-      acc[c.name] = { name: c.name, amount: c.amount };
-      return acc;
-    }, {} as Record<string, { name: string; amount: number }>);
-    upsertLedgerFromFeeStructure(
-      student.id, nextClassId, nextAY,
-      Object.values(baseComponents)
-    );
   };
 
   const handleWithdraw = () => {
@@ -265,6 +220,12 @@ function StudentDetails() {
             onClick={() => navigate(`/students/${student.id}/statement`)}
           >
             Print Fee Statement
+          </button>
+          <button
+            className="sd-secondary-btn"
+            onClick={() => navigate(`/students/${student.id}/receipts`)}
+          >
+            Receipt History
           </button>
         </div>
 
@@ -415,23 +376,12 @@ function StudentDetails() {
             </button>
           </div>
 
-          {student.status === "Active" && role && can(role, "PROMOTE_STUDENT") && (
-            <div style={{ marginTop: 12 }}>
-              <button
-                className="sd-primary-btn"
-                disabled={isReadOnly}
-                onClick={handlePromote}
-              >
-                Promote to Next Class
-              </button>
-            </div>
-          )}
         </div>
 
-        {/* ── Fees ── */}
+        {/* ── Financial Account ── */}
         <div className="sd-section">
           <div className="sd-section-title">
-            Fees
+            Financial Account
             <select
               className="sd-year-select"
               value={academicYear}
@@ -445,7 +395,7 @@ function StudentDetails() {
           </div>
 
           {/* Read-only banners */}
-          {isYearClosed(academicYear) && (
+          {isYearClosed(academicYearID) && (
             <div className="sd-readonly-banner">
               This academic year is closed — view is read-only.
             </div>
@@ -474,48 +424,48 @@ function StudentDetails() {
               style={{ borderColor: "#fde68a", background: "#fffbeb", color: "#92400e" }}
             >
               ⚠ No active fee structure for this class and year ({academicYear}).
-              Go to Fee Structures → create a structure → add components → click Activate.
+              Go to Annual Fee Templates → create a template → add components → click Activate.
             </div>
           )}
 
-          {/* Fee structure exists but ledger not created yet */}
-          {student.classID && getActiveFeeStructure(student.classID, academicYearID) && !ledger && (
+          {/* Template exists but charges are not available yet */}
+          {student.classID && getActiveFeeStructure(student.classID, academicYearID) && !account && (
             <p style={{ color: "#8e9ab5", fontSize: 13, fontStyle: "italic" }}>
-              Setting up fee ledger…
+              No student charges have been generated for this template yet. An administrator can use “Generate Student Charges” on the Annual Fee Templates page.
             </p>
           )}
 
           {/* Fee summary */}
-          {ledger && summary && (
+          {account && summary && (
             <div className="sd-fee-card">
               <div>
-                <div className="sd-fee-item-label">Base Fee</div>
+                <div className="sd-fee-item-label">Total Charges</div>
                 <div className="sd-fee-item-value">
-                  ₹{summary.baseTotal.toLocaleString("en-IN")}
+                  ₹{summary.totalCharges.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
                 <div className="sd-fee-item-label">Adjustments</div>
                 <div className="sd-fee-item-value">
-                  ₹{summary.adjustmentsTotal.toLocaleString("en-IN")}
+                  ₹{summary.adjustments.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
-                <div className="sd-fee-item-label">Final Fee</div>
+                <div className="sd-fee-item-label">Net Charges</div>
                 <div className="sd-fee-item-value">
-                  ₹{summary.finalFee.toLocaleString("en-IN")}
+                  ₹{summary.netCharges.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
                 <div className="sd-fee-item-label">Paid</div>
                 <div className="sd-fee-item-value paid">
-                  ₹{summary.paidTotal.toLocaleString("en-IN")}
+                  ₹{summary.paid.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
-                <div className="sd-fee-item-label">Pending</div>
+                <div className="sd-fee-item-label">Outstanding</div>
                 <div className="sd-fee-item-value pending">
-                  ₹{summary.pending.toLocaleString("en-IN")}
+                  ₹{summary.outstanding.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
@@ -526,10 +476,90 @@ function StudentDetails() {
               </div>
             </div>
           )}
+
+          {account && (
+            <>
+              <div className="sd-section-subtitle" style={{ marginTop: 18 }}>Charges by component</div>
+              {displayedCharges.length === 0 ? (
+                <p style={{ color: "#8e9ab5", fontSize: 13, fontStyle: "italic" }}>
+                  No charges recorded for this academic year.
+                </p>
+              ) : (
+                <table className="payments-table">
+                  <thead>
+                    <tr>
+                      <th>Component</th>
+                      <th>Category</th>
+                      <th>Charge</th>
+                      <th>Paid</th>
+                      <th>Outstanding</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayedCharges.map((charge) => (
+                      <tr key={charge.id}>
+                        <td>{charge.description}</td>
+                        <td>{charge.category}</td>
+                        <td>₹{charge.amount.toLocaleString("en-IN")}</td>
+                        <td style={{ color: "#00845a" }}>₹{charge.allocatedTotal.toLocaleString("en-IN")}</td>
+                        <td style={{ color: charge.outstandingAmount > 0 ? "#b45309" : "#00845a" }}>
+                          ₹{charge.outstandingAmount.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
         </div>
 
+        {account && (
+          <div className="sd-section">
+            <div className="sd-section-title">Stationery &amp; Uniform History</div>
+            {supplyCharges.length === 0 && supplyOrders.length === 0 ? (
+              <p style={{ color: "#8e9ab5", fontSize: 13, fontStyle: "italic" }}>
+                No stationery or uniform items recorded for this academic year.
+              </p>
+            ) : (
+              <>
+                {supplyOrders.map((order) => (
+                  <div key={order.id} style={{ marginBottom: 14 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                      Order {order.id.slice(0, 8).toUpperCase()} · {order.status}
+                    </div>
+                    <table className="payments-table">
+                      <thead>
+                        <tr><th>Item</th><th>Part</th><th>Type</th><th>Size</th><th>Qty</th><th>Unit price</th><th>Total</th></tr>
+                      </thead>
+                      <tbody>
+                        {order.items.map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.itemName}</td>
+                            <td>{item.partName || "—"}</td>
+                            <td>{item.itemType}</td>
+                            <td>{item.size || "—"}</td>
+                            <td>{item.quantity}</td>
+                            <td>₹{Number(item.unitPrice).toLocaleString("en-IN")}</td>
+                            <td>₹{(Number(item.unitPrice) * item.quantity).toLocaleString("en-IN")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+                {supplyOrders.length === 0 && (
+                  <p style={{ color: "#8e9ab5", fontSize: 13, fontStyle: "italic" }}>
+                    Supply charges exist, but the original supply order is not available.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* ── Adjustments ── */}
-        {ledger && role && can(role, "ADD_ADJUSTMENT") && (
+        {account && role && can(role, "ADD_ADJUSTMENT") && (
           <div className="sd-section">
             <div className="sd-section-title">Adjustments</div>
 
@@ -557,12 +587,35 @@ function StudentDetails() {
                 <option value="EXTRA">Extra</option>
                 <option value="LATE_FEE">Late Fee</option>
               </select>
+              <select value={adjScope} onChange={(e) => setAdjScope(e.target.value as typeof adjScope)}>
+                <option value="TUITION">Tuition only</option>
+                <option value="STATIONERY">Stationery only</option>
+                <option value="UNIFORM">Uniform only</option>
+                <option value="TRIP">Trip only</option>
+                <option value="OTHER">Other only</option>
+                <option value="ALL">All components</option>
+              </select>
+              <select
+                value={adjUnit}
+                disabled={adjType === "EXTRA" || adjType === "LATE_FEE"}
+                onChange={(e) => setAdjUnit(e.target.value as typeof adjUnit)}
+              >
+                <option value="PERCENT">Percentage</option>
+                <option value="FIXED">Fixed amount</option>
+              </select>
               <input
                 type="number"
-                placeholder="Amount"
+                min="0"
+                max={adjUnit === "PERCENT" ? 100 : undefined}
+                placeholder={adjUnit === "PERCENT" ? "Discount %" : "Amount"}
                 value={adjAmount}
                 onChange={(e) => setAdjAmount(e.target.value)}
               />
+              {adjUnit === "PERCENT" && (
+                <small style={{ color: "#5f6f89" }}>
+                  Base ₹{adjustmentBase.toLocaleString("en-IN")} · Applies ₹{((adjustmentBase * Number(adjAmount || 0)) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                </small>
+              )}
               <input
                 type="text"
                 placeholder="Reason"
@@ -571,23 +624,45 @@ function StudentDetails() {
               />
               <button
                 disabled={!adjAmount || !adjReason || isReadOnly}
-                onClick={() => {
+                onClick={async () => {
                   const raw = Number(adjAmount);
-                  if (!raw) return;
+                  if (!raw || raw <= 0) return;
+                  if (adjUnit === "PERCENT" && raw > 100) {
+                    alert("Percentage must be between 0 and 100.");
+                    return;
+                  }
+                  if (!adjustmentBase) {
+                    alert("There are no charges in the selected component.");
+                    return;
+                  }
+                  const calculated = adjUnit === "PERCENT" ? (adjustmentBase * raw) / 100 : raw;
                   const signed =
                     adjType === "EXTRA" || adjType === "LATE_FEE"
-                      ? Math.abs(raw)
-                      : -Math.abs(raw);
-                  addAdjustment({
-                    ledgerId: ledger.id,
+                      ? Math.abs(calculated)
+                      : -Math.abs(calculated);
+                  try {
+                    await addAdjustment({
+                    studentId: student.id,
+                    academicSessionId: academicYearID,
                     type: adjType as any,
                     amount: signed,
                     reason: adjReason,
+                    category: adjScope === "ALL" ? undefined : adjScope,
                     approvedBy: name || "Admin",            // ✅ name from useAuth
-                  });
-                  setAdjAmount("");
-                  setAdjReason("");
-                  setAdjType("DISCOUNT");
+                    });
+                    const refreshed = await refreshAccountSnapshot(student.id, academicYearID);
+                    if (refreshed) {
+                      setAccount(refreshed);
+                      setSummary(summarizeAccount(refreshed));
+                    }
+                    setAdjAmount("");
+                    setAdjReason("");
+                    setAdjType("DISCOUNT");
+                    setAdjScope("TUITION");
+                    setAdjUnit("PERCENT");
+                  } catch (error: any) {
+                    alert(error?.message || "Failed to apply adjustment");
+                  }
                 }}
               >
                 Apply Adjustment
@@ -600,19 +675,20 @@ function StudentDetails() {
         <div className="sd-section">
           <div className="sd-section-title">Payments</div>
 
-          {ledger && studentPayments.length === 0 && (
+          {account && studentPayments.length === 0 && (
             <p style={{ color: "#8e9ab5", fontSize: 13, fontStyle: "italic", marginBottom: 10 }}>
               No payments yet.
             </p>
           )}
 
-          {ledger && studentPayments.length > 0 && !isReadOnly && (
+          {account && studentPayments.length > 0 && (
             <table className="payments-table">
               <thead>
                 <tr>
                   <th>Date</th>
                   <th>Amount</th>
                   <th>Mode</th>
+                  <th>Components</th>
                   <th>Reference</th>
                   <th>Collected By</th>
                   <th>Receipt</th>
@@ -621,11 +697,16 @@ function StudentDetails() {
               <tbody>
                 {studentPayments.map((p) => (
                   <tr key={p.id}>
-                    <td>{new Date(p.createdAt).toLocaleDateString("en-IN")}</td>
+                    <td>{new Date(p.receivedAt).toLocaleDateString("en-IN")}</td>
                     <td style={{ fontWeight: 700, color: "#00845a" }}>
                       ₹{p.amount.toLocaleString("en-IN")}
                     </td>
                     <td>{p.mode}</td>
+                    <td>
+                      {p.allocations.length > 0
+                        ? p.allocations.map((allocation) => `${allocation.description} (${allocation.category}) ₹${allocation.amount.toLocaleString("en-IN")}`).join(" · ")
+                        : "—"}
+                    </td>
                     <td>{p.reference || "—"}</td>
                     <td>{p.collectedBy}</td>
                     <td>
@@ -642,7 +723,7 @@ function StudentDetails() {
             </table>
           )}
 
-          {ledger && pendingAmount > 0 && role && can(role, "ADD_PAYMENT") && (
+          {account && pendingAmount > 0 && role && can(role, "ADD_PAYMENT") && (
             <div className="payment-form">
               <h4>Add Payment</h4>
               <input
@@ -668,26 +749,32 @@ function StudentDetails() {
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
               />
-              {isYearClosed(ledger.academicSessionId) && (   // ✅ academicSessionId from main
+              {isYearClosed(academicYearID) && (
                 <p className="warning">
                   This payment will be recorded as a late settlement.
                 </p>
               )}
               <button
                 disabled={
-                  isReadOnly ||
+                  isPaymentReadOnly ||
                   !paymentAmount ||
                   Number(paymentAmount) <= 0 ||
                   Number(paymentAmount) > pendingAmount
                 }
                 onClick={() => {
-                  addPayment({
-                    ledgerId: ledger.id,
+                  void recordPayment({
                     studentId: student.id,
+                    academicSessionId: academicYearID,
                     amount: Number(paymentAmount),
                     mode: paymentMode as any,
                     reference: reference || undefined,
-                    collectedBy: "Admin",
+                    collectedBy: name || "Admin",
+                  }).then(async () => {
+                    const refreshed = await refreshAccountSnapshot(student.id, academicYearID);
+                    if (refreshed) {
+                      setAccount(refreshed);
+                      setSummary(summarizeAccount(refreshed));
+                    }
                   });
                   setPaymentAmount("");
                   setReference("");

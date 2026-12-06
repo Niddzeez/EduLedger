@@ -19,6 +19,7 @@ export const mapAcademicSession = (row: AcademicSessionRow) => ({
         ? row.end_date.toISOString()
         : String(row.end_date),
     status: row.is_closed ? "CLOSED" as const : "OPEN" as const,
+    isPromotionLocked: row.is_promotion_locked,
     closedAt: row.closed_at instanceof Date
         ? row.closed_at.toISOString()
         : row.closed_at ?? undefined,

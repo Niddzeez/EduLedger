@@ -1,7 +1,9 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import type { Section } from "../types/Section";
@@ -35,25 +37,33 @@ export function SectionProvider({
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef<Promise<void> | null>(null);
 
   /* 🔹 LOAD SECTIONS FOR A CLASS */
-  const loadAllSections = async () => {
-    setLoading(true);
-    setError(null);
+  const loadAllSections = useCallback(() => {
+    if (sections.length > 0) return Promise.resolve();
+    if (requestRef.current) return requestRef.current;
 
-    try {
-      const data = await apiClient.get<Section[]>("/api/sections");
-      setSections(data);
-    } catch (err: any) {
-      setError(err.message || "Unable to load sections");
-    } finally {
-      setLoading(false);
-    }
-  };
+    const request = (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await apiClient.get<Section[]>("/api/sections");
+        setSections(data);
+      } catch (err: any) {
+        setError(err.message || "Unable to load sections");
+      } finally {
+        setLoading(false);
+        requestRef.current = null;
+      }
+    })();
+    requestRef.current = request;
+    return request;
+  }, [sections.length]);
 
   useEffect(() => {
     loadAllSections();
-  }, []);
+  }, [loadAllSections]);
 
   /* 🔹 CREATE SECTION */
   const addSection = async (

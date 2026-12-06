@@ -3,14 +3,13 @@ import "./AcademicYearTimeline.css";
 
 function AcademicYearTimeline() {
   const {
-    yearMeta,
-    academicYear,
+    academicYears,
+    activeYear,
     isPromotionLocked,
-    getPromotionSummary,
   } = useAcademicYear();
 
   // Defensive guard (important)
-  if (!yearMeta || yearMeta.length === 0) {
+  if (!academicYears || academicYears.length === 0) {
     return (
       <section className="settings-section">
         <h2>Academic Year Timeline</h2>
@@ -29,14 +28,13 @@ function AcademicYearTimeline() {
       </p>
 
       <div className="timeline">
-        {yearMeta.map((year) => {
-          const isCurrent = year.year === academicYear;
-          const promotionLocked = isPromotionLocked(year.year);
-          const summary = getPromotionSummary(year.year);
+        {academicYears.map((year) => {
+          const isCurrent = year.id === activeYear?.id;
+          const promotionLocked = isPromotionLocked(year.id);
 
           return (
             <div
-              key={year.year}
+              key={year.id}
               className={`timeline-item ${
                 isCurrent ? "current" : ""
               }`}
@@ -44,27 +42,26 @@ function AcademicYearTimeline() {
               {/* ===== Header ===== */}
               <div className="timeline-header">
                 <span className="timeline-year">
-                  {year.year}
+                  {year.name}
                 </span>
 
                 <span
                   className={`timeline-status ${
-                    year.status === "CLOSED"
+                    year.isClosed
                       ? "closed"
                       : "open"
                   }`}
                 >
-                  {year.status}
+                  {year.isClosed ? "CLOSED" : "OPEN"}
                 </span>
               </div>
 
               {/* ===== Details ===== */}
               <div className="timeline-body">
                 {/* Closure info */}
-                {year.status === "CLOSED" && year.closedAt && (
+                {year.isClosed && (
                   <p>
-                    <strong>Closed on:</strong>{" "}
-                    {new Date(year.closedAt).toLocaleDateString()}
+                    <strong>Session:</strong> Closed for new charges
                   </p>
                 )}
 
@@ -76,29 +73,9 @@ function AcademicYearTimeline() {
                       Completed
                     </p>
 
-                    {summary ? (
-                      <ul className="timeline-summary">
-                        <li>
-                          Promoted Students:{" "}
-                          {summary.promotedCount}
-                        </li>
-                        <li>
-                          Alumni:{" "}
-                          {summary.alumniCount}
-                        </li>
-                        <li>
-                          Promotion Date:{" "}
-                          {new Date(
-                            summary.promotedAt
-                          ).toLocaleString()}
-                        </li>
-                      </ul>
-                    ) : (
-                      <p className="timeline-muted">
-                        Promotion completed
-                        (legacy data – summary not available)
-                      </p>
-                    )}
+                    <p className="timeline-muted">
+                      Promotion is locked for this session.
+                    </p>
                   </>
                 ) : (
                   <p>

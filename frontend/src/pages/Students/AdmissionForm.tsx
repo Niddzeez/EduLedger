@@ -181,7 +181,7 @@ function capitalizeName(name: string) {
                 label="Class" name="classID" type="select"
                 options={classes.map((c) => c.ClassName)}
                 value={classes.find((c) => c.id === formData.classID)?.ClassName || ""}
-                onChange={(name, value) => {
+                onChange={(_name, value) => {
                   const selectedClass = classes.find((c) => c.ClassName === value);
                   setFormData((prev) => ({ ...prev, classID: selectedClass?.id || "", sectionID: "" }));
                 }}
@@ -191,7 +191,7 @@ function capitalizeName(name: string) {
                 label="Section" name="sectionID" type="select"
                 options={sections.filter((s) => s.classID === formData.classID).map((s) => s.name)}
                 value={sections.find((s) => s.id === formData.sectionID)?.name || ""}
-                onChange={(name, value) => {
+                onChange={(_name, value) => {
                   const selectedSection = sections.find((s) => s.classID === formData.classID && s.name === value);
                   setFormData((prev) => ({ ...prev, sectionID: selectedSection?.id || "" }));
                 }}

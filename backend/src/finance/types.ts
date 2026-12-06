@@ -16,6 +16,7 @@ export interface AcademicSessionRow {
     start_date: Date;
     end_date: Date;
     is_closed: boolean;
+    is_promotion_locked: boolean;
     closed_at: Date | null;
     created_at: Date;
 }
@@ -85,6 +86,7 @@ export interface PaymentRow {
 
 export interface ExpenseRow {
     id: string;
+    academic_session_id: string | null;
     category: 'SALARY' | 'UTILITY' | 'MAINTENANCE' | 'PURCHASE' | 'OTHER';
     description: string;
     amount: string;             // NUMERIC

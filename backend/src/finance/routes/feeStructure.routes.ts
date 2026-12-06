@@ -8,6 +8,12 @@ import {
     ValidationError,
     NotFoundError,
 } from "../../shared/error";
+import { Student } from "../../identity/models/Student.model";
+import {
+    createNormalizedCharge,
+    getFinancialAccountSnapshot,
+    provisionFinancialAccount,
+} from "../services/normalizedFinance.service";
 const router = Router();
 
 // GET /api/fee-structures
@@ -27,8 +33,7 @@ router.post("/", requireAuth, requireRole("ADMIN"), async (req: Request, res: Re
     try {
         const { classId, academicSessionId } = req.body;
         if (!classId || !academicSessionId) {
-            const error = new ValidationError("Missing required fields: classId, academicSessionId");
-            return;
+            throw new ValidationError("Missing required fields: classId, academicSessionId");
         }
 
         const created = await feeStructureService.create(classId, academicSessionId);
@@ -45,8 +50,7 @@ router.post("/:id/components", requireAuth, requireRole("ADMIN"), async (req: Re
         const id = req.params.id as string;
         const { name, amount, mandatory } = req.body;
         if (!name || amount === undefined || mandatory === undefined) {
-            const error = new ValidationError("Missing required fields: name, amount, mandatory");
-            return;
+            throw new ValidationError("Missing required fields: name, amount, mandatory");
         }
 
         const updated = await feeStructureService.addComponent(id, name, amount, mandatory);
@@ -76,6 +80,58 @@ router.post("/:id/activate", requireAuth, requireRole("ADMIN"), async (req: Requ
         const id = req.params.id as string;
         await feeStructureService.activate(id);
         res.json({ success: true, message: "Fee structure activated" });
+    } catch (err) {
+        const { status, body } = toErrorResponse(err);
+        res.status(status).json(body);
+    }
+});
+
+// Generate idempotent normalized charges for every active student in the
+// template's class. Opening a student profile does not mutate finance.
+router.post("/:id/generate-charges", requireAuth, requireRole("ADMIN"), async (req: Request, res: Response): Promise<void> => {
+    try {
+        const structureId = String(req.params.id);
+        const structures = await feeStructureService.getAll();
+        const structure = structures.find((item) => item.id === structureId);
+        if (!structure) throw new NotFoundError("Fee structure", structureId);
+        if (structure.status !== "ACTIVE") {
+            throw new ValidationError("Only ACTIVE fee structures can generate charges");
+        }
+
+        const students = await Student.find({
+            status: "Active",
+            classID: structure.classId,
+        }).select("_id").lean();
+
+        let createdCount = 0;
+        let skippedCount = 0;
+        for (const student of students) {
+            const studentId = String(student._id);
+            await provisionFinancialAccount(studentId);
+            const snapshot = await getFinancialAccountSnapshot(studentId, structure.academicSessionId);
+            const alreadyGenerated = snapshot?.charges.some((charge) =>
+                charge.academicSessionId === structure.academicSessionId &&
+                charge.sourceType === "FEE_STRUCTURE"
+            );
+            if (alreadyGenerated) {
+                skippedCount++;
+                continue;
+            }
+            for (const component of structure.components) {
+                await createNormalizedCharge({
+                    studentId,
+                    academicSessionId: structure.academicSessionId,
+                    category: "TUITION",
+                    sourceType: "FEE_STRUCTURE",
+                    sourceEntityId: structure.id,
+                    description: component.name,
+                    amount: Number(component.amount),
+                    createdBy: req.user?.userId ?? "UNKNOWN_USER",
+                });
+                createdCount++;
+            }
+        }
+        res.json({ success: true, studentCount: students.length, createdCount, skippedCount });
     } catch (err) {
         const { status, body } = toErrorResponse(err);
         res.status(status).json(body);

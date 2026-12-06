@@ -1,0 +1,81 @@
+# Generated Frontend API Usage
+
+This file is generated from apiClient and direct fetch references under frontend/src.
+
+| Method | Path expression | Frontend source |
+| --- | --- | --- |
+| GET | /api/academic-years | frontend/src/context/AcademicYearContext.tsx |
+| GET | /api/academic-years | frontend/src/context/AcademicYearContext.tsx |
+| POST | /api/academic-years | frontend/src/context/AcademicYearContext.tsx |
+| POST | /api/academic-years/${yearId}/close | frontend/src/context/AcademicYearContext.tsx |
+| GET | /api/auth/me | frontend/src/context/AuthContext.tsx |
+| POST | /api/auth/login | frontend/src/context/AuthContext.tsx |
+| GET | /api/classes | frontend/src/context/ClassContext.tsx |
+| POST | /api/classes | frontend/src/context/ClassContext.tsx |
+| GET | /api/financial-accounts?academicSessionId=${yearId} | frontend/src/context/FeeLedgerContext.tsx |
+| GET | /api/financial-accounts/${studentId}?academicSessionId=${academicSessionId} | frontend/src/context/FeeLedgerContext.tsx |
+| POST | /api/expenses | frontend/src/context/FeeLedgerContext.tsx |
+| POST | /api/financial-accounts/${studentId} | frontend/src/context/FeeLedgerContext.tsx |
+| POST | /api/financial-accounts/${studentId}/charges | frontend/src/context/FeeLedgerContext.tsx |
+| POST | /api/financial-accounts/${studentId}/charges/${charge.id}/adjustments | frontend/src/context/FeeLedgerContext.tsx |
+| POST | /api/financial-accounts/${studentId}/payments | frontend/src/context/FeeLedgerContext.tsx |
+| DELETE | /api/fee-structures/${feeStructureID} | frontend/src/context/FeeStructureContext.tsx |
+| DELETE | /api/fee-structures/${feeStructureID}/components/${componentID} | frontend/src/context/FeeStructureContext.tsx |
+| GET | /api/fee-structures?sessionId=${sessionId} | frontend/src/context/FeeStructureContext.tsx |
+| POST | /api/fee-structures | frontend/src/context/FeeStructureContext.tsx |
+| POST | /api/fee-structures/${feeStructureID}/activate | frontend/src/context/FeeStructureContext.tsx |
+| POST | /api/fee-structures/${feeStructureID}/components | frontend/src/context/FeeStructureContext.tsx |
+| POST | /api/fee-structures/${feeStructureID}/generate-charges | frontend/src/context/FeeStructureContext.tsx |
+| GET | /api/financial-accounts?academicSessionId=${academicSessionId} | frontend/src/context/FinanceContext.tsx |
+| GET | /api/financial-accounts/${studentId}${academicSessionId ?  | frontend/src/context/FinanceContext.tsx |
+| POST | /api/financial-accounts/${input.studentId}/adjustments | frontend/src/context/FinanceContext.tsx |
+| POST | /api/financial-accounts/${input.studentId}/payments | frontend/src/context/FinanceContext.tsx |
+| POST | /api/financial-accounts/${studentId} | frontend/src/context/FinanceContext.tsx |
+| GET | /api/sections | frontend/src/context/SectionContext.tsx |
+| PATCH | /api/sections/${sectionId}/teacher | frontend/src/context/SectionContext.tsx |
+| POST | /api/sections | frontend/src/context/SectionContext.tsx |
+| GET | /api/students?page=${pageNumber}&limit=${limit} | frontend/src/context/StudentContext.tsx |
+| GET | /api/students/${id} | frontend/src/context/StudentContext.tsx |
+| PATCH | /api/students/${id}/status | frontend/src/context/StudentContext.tsx |
+| PATCH | /api/students/${studentId} | frontend/src/context/StudentContext.tsx |
+| PATCH | /api/students/${studentID}/assignment | frontend/src/context/StudentContext.tsx |
+| POST | /api/students | frontend/src/context/StudentContext.tsx |
+| GET | /api/system/activity?limit=50 | frontend/src/context/SystemLogContext.tsx |
+| GET | /api/system/activity?limit=50&offset=${logs.length} | frontend/src/context/SystemLogContext.tsx |
+| GET | /api/teachers | frontend/src/context/TeacherContext.tsx |
+| PATCH | /api/teachers/${id}/status | frontend/src/context/TeacherContext.tsx |
+| POST | /api/teachers | frontend/src/context/TeacherContext.tsx |
+| GET | /api/academic-years/${academicYearId}/pending-summary | frontend/src/pages/Admin/Settings.tsx |
+| GET | /api/academic-years/${activeYear?.id}/promotion-readiness | frontend/src/pages/Admin/Settings.tsx |
+| POST | /api/academic-year-system/create-next | frontend/src/pages/Admin/Settings.tsx |
+| POST | /api/academic-years/${activeYear?.id}/run-promotion | frontend/src/pages/Admin/Settings.tsx |
+| GET | /api/system/activity?limit=100 | frontend/src/pages/Admin/SystemOperations.tsx |
+| GET | /api/system/finance-consistency-check | frontend/src/pages/Admin/SystemOperations.tsx |
+| GET | /api/system/reconciliation | frontend/src/pages/Admin/SystemOperations.tsx |
+| POST | /api/academic-years/${activeYear.id}/run-promotion | frontend/src/pages/Class/BulkPromotion.tsx |
+| GET | /api/financial-reports/monthly-collections?academicSessionId=${activeYear.id} | frontend/src/pages/Dashboard/DashboardKPI.tsx |
+| GET | /api/financial-reports/summary?academicSessionId=${activeYear.id} | frontend/src/pages/Dashboard/DashboardKPI.tsx |
+| GET | /api/expenses?${params.toString()} | frontend/src/pages/Expenses/Expenses.tsx |
+| POST | /api/expenses | frontend/src/pages/Expenses/Expenses.tsx |
+| GET | /api/students?search=${encodeURIComponent(trimmed)}&limit=20 | frontend/src/pages/Fees/CollectionDesk.tsx |
+| POST | /api/fee-structures/clone | frontend/src/pages/Fees/FeeStructure.tsx |
+| GET | /api/financial-accounts/receipts/${paymentId} | frontend/src/pages/Fees/PaymentReceipt.tsx |
+| GET | /api/financial-reports/pending?academicSessionId=${activeYear.id} | frontend/src/pages/Fees/PendingFees.tsx |
+| GET | /api/financial-accounts/${id}/receipts | frontend/src/pages/Fees/ReceiptHistory.tsx |
+| GET | /api/supplies/catalog?${query.toString()} | frontend/src/pages/Fees/SupplyManager.tsx |
+| GET | /api/supplies/orders?academicSessionId=${activeYear.id}&studentId=${studentId} | frontend/src/pages/Fees/SupplyManager.tsx |
+| POST | /api/financial-accounts/${studentId} | frontend/src/pages/Fees/SupplyManager.tsx |
+| POST | /api/supplies/catalog | frontend/src/pages/Fees/SupplyManager.tsx |
+| POST | /api/supplies/orders | frontend/src/pages/Fees/SupplyManager.tsx |
+| POST | /api/supplies/orders/${order.id}/exchange | frontend/src/pages/Fees/SupplyManager.tsx |
+| POST | /api/supplies/orders/${order.id}/returns | frontend/src/pages/Fees/SupplyManager.tsx |
+| GET | /api/trips?academicSessionId=${activeYear.id} | frontend/src/pages/Fees/TripManager.tsx |
+| POST | /api/financial-accounts/${studentId} | frontend/src/pages/Fees/TripManager.tsx |
+| POST | /api/trips | frontend/src/pages/Fees/TripManager.tsx |
+| POST | /api/trips/${trip.id}/registrations | frontend/src/pages/Fees/TripManager.tsx |
+| GET | /api/financial-reports/combined?${params.toString()} | frontend/src/pages/Reports/combined/CombinedReport.tsx |
+| GET | /api/financial-reports/expenses?${params.toString()} | frontend/src/pages/Reports/expenses/ExpenseReport.tsx |
+| GET | /api/financial-reports/income?${params.toString()} | frontend/src/pages/Reports/Income/IncomeReport.tsx |
+| GET | /api/financial-reports/year-end?academicSessionId=${academicSessionId} | frontend/src/pages/Reports/Statements/YearEndStatement.tsx |
+| GET | /api/financial-reports/pending?academicSessionId=${yearId} | frontend/src/pages/Students/Students.tsx |
+| FETCH | (direct fetch; inspect source) | frontend/src/services/apiClient.ts |

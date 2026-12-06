@@ -12,6 +12,7 @@ type FeeStructureContextType = {
   activateFeeStructure: (feeStructureID: string) => Promise<void>;
   removeFeeComponent: (feeStructureID: string, componentID: string) => Promise<void>;
   deleteFeeStructure: (feeStructureID: string) => Promise<void>;  // ✅ added
+  generateCharges: (feeStructureID: string) => Promise<{ studentCount: number; createdCount: number; skippedCount: number }>;
   getActiveFeeStructure: (classId: string, academicSessionId: string) => FeeStructure | undefined;
   loadFeeStructures: (sessionId: string) => Promise<void>;  // ✅ added for manual refresh after actions
 };
@@ -150,6 +151,18 @@ export function FeeStructureProvider({ children }: { children: React.ReactNode }
     }
   };
 
+  const generateCharges = async (feeStructureID: string) => {
+    try {
+      setError(null);
+      return await apiClient.post<{ studentCount: number; createdCount: number; skippedCount: number }>(
+        `/api/fee-structures/${feeStructureID}/generate-charges`
+      );
+    } catch (err: any) {
+      setError(err.message || "Failed to generate student charges");
+      throw err;
+    }
+  };
+
   return (
     <FeeStructureContext.Provider
       value={{
@@ -161,6 +174,7 @@ export function FeeStructureProvider({ children }: { children: React.ReactNode }
         activateFeeStructure,
         removeFeeComponent,
         deleteFeeStructure,  // ✅ added
+        generateCharges,
         getActiveFeeStructure: getFeeStructureForYear,
         loadFeeStructures,  // ✅ added for manual refresh after actions
       }}

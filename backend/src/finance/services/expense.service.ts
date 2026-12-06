@@ -11,6 +11,7 @@ const VALID_CATEGORIES = [
 type ExpenseCategoryLocal = typeof VALID_CATEGORIES[number];
 
 export interface ExpenseFilters {
+    academicSessionId?: string;
     category?: string;
     from?: string;    // YYYY-MM-DD
     to?: string;      // YYYY-MM-DD
@@ -25,7 +26,7 @@ export interface ExpenseFilters {
 export async function getExpenses(
     filters: ExpenseFilters = {}
 ): Promise<ExpenseRow[]> {
-    const { category, from, to } = filters;
+    const { academicSessionId, category, from, to } = filters;
 
     // Validate category if supplied
     if (category && !VALID_CATEGORIES.includes(category as ExpenseCategoryLocal)) {
@@ -46,6 +47,11 @@ export async function getExpenses(
     const conditions: string[] = [];
     const params: unknown[] = [];
 
+    if (academicSessionId) {
+        conditions.push(`academic_session_id = $${params.length + 1}`);
+        params.push(academicSessionId);
+    }
+
     if (category) {
         params.push(category);
         conditions.push(`category = $${params.length}`);
@@ -58,7 +64,6 @@ export async function getExpenses(
         const toDate = new Date(to);
         toDate.setDate(toDate.getDate() + 1);
         const toExclusive = toDate.toISOString().slice(0, 10);
-        console.log("DEBUG to:", to, "toExclusive:", toExclusive);  // ✅ add this
         params.push(toExclusive);
         conditions.push(`expense_date < $${params.length}`);
     }
@@ -74,11 +79,8 @@ export async function getExpenses(
     params.push(offset);
     const offsetIdx = params.length;
 
-    console.log("DEBUG SQL conditions:", conditions);
-    console.log("DEBUG SQL params:", params);
-
     const { rows } = await getPool().query<ExpenseRow>(
-        `SELECT id, category, description, amount, expense_date,
+        `SELECT id, academic_session_id, category, description, amount, expense_date,
             paid_to, mode, recorded_by, reference, recorded_at
      FROM   expenses
      ${where}
@@ -95,6 +97,7 @@ export async function getExpenses(
 // ===========================================================================
 
 export interface CreateExpenseData {
+    academicSessionId: string;
     category: ExpenseCategory;
     description: string;
     amount: number;
@@ -113,12 +116,13 @@ export async function createExpense(data: CreateExpenseData, performedBy: string
     const result = await withTransaction(async (client) => {
         const { rows } = await client.query<ExpenseRow>(
             `INSERT INTO expenses
-                 (category, description, amount, expense_date,
+                 (academic_session_id, category, description, amount, expense_date,
                   paid_to, mode, recorded_by, reference)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING id, category, description, amount, expense_date,
-                       paid_to, mode, recorded_by, reference, recorded_at`,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING id, academic_session_id, category, description, amount,
+                       expense_date, paid_to, mode, recorded_by, reference, recorded_at`,
             [
+                data.academicSessionId,
                 data.category,
                 data.description,
                 data.amount,

@@ -15,6 +15,7 @@ import reconciliationRoutes from "./system/routes/reconciliation.routes";
 
 //
 import academicYearSystemRoutes from "./academics/routes/academicYear.routes"
+import calendarRoutes from "./academics/routes/calendar.routes";
 
 // Identity subsystem routes (MongoDB)
 import studentRoutes from "./identity/routes/students.routes";
@@ -44,6 +45,10 @@ import ledgerTimelineRoutes from "./system/routes/ledgerTimeline.routes";
 
 // Fee Structure (Phase 13)
 import feeStructureRoutes from "./finance/routes/feeStructure.routes";
+import normalizedFinanceRoutes from "./finance/routes/normalizedFinance.routes";
+import normalizedReportsRoutes from "./finance/routes/normalizedReports.routes";
+import supplyRoutes from "./finance/routes/supply.routes";
+import tripRoutes from "./finance/routes/trip.routes";
 
 import bootstrapRoutes from "./dashboard/routes/bootstrap.routes";
 
@@ -88,6 +93,7 @@ app.use("/api/teachers", auth, anyRole, teacherRoutes);
 
 // -Academic year management (Phase 9)
 app.use("/api/academic-year-system", auth, anyRole, academicYearSystemRoutes);
+app.use("/api/calendar", auth, anyRole, calendarRoutes);
 
 // ── Finance subsystem (PostgreSQL) ───────────────────────────────────────────
 // Academic years: read access for all roles
@@ -117,6 +123,11 @@ app.use("/api/system", auth, adminOnly, ledgerTimelineRoutes);
 
 // ── Fee Structure ────────────────────────────────────────────────
 app.use("/api/fee-structures", auth, anyRole, feeStructureRoutes);
+// Normalized financial model (clean-cutover implementation)
+app.use("/api/financial-accounts", auth, anyRole, normalizedFinanceRoutes);
+app.use("/api/financial-reports", auth, anyRole, normalizedReportsRoutes);
+app.use("/api/supplies", auth, anyRole, supplyRoutes);
+app.use("/api/trips", auth, anyRole, tripRoutes);
 
 // ── Admin Dashboard (Phase 11)  ──────────────────────────────────────────────
 import dashboardRoutes from "./dashboard/routes/dashboard.routes";

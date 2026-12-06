@@ -11,12 +11,14 @@ import { printReport } from "../Reports/Utils/PrintUtils";
 import "../../styles/PendingFees.css";
 
 interface PendingRow {
-  ledger_id: string;
   student_id: string;
-  class_id: string;
+  student_name: string;
+  class_id: string | null;
   total_fee: number | string;
   paid_total: number | string;
   pending: number | string;
+  charge_count: number;
+  carried_forward: number | string;
 }
 
 function PendingFees() {
@@ -43,7 +45,7 @@ function PendingFees() {
         setError(null);
 
         const res = await apiClient.get<PendingRow[]>(
-          `/api/reports/pending-fees?year=${activeYear.id}`
+          `/api/financial-reports/pending?academicSessionId=${activeYear.id}`
         );
 
         setRows(res);
@@ -101,6 +103,7 @@ function PendingFees() {
           "Total Fee",
           "Paid",
           "Pending",
+          "Carried Forward",
         ],
         rows: sortedRows.map((r) => {
 
@@ -110,15 +113,14 @@ function PendingFees() {
 
           return {
             columns: [
-              student
-                ? `${student.firstName} ${student.lastName}`
-                : "Unknown",
+              r.student_name,
               student?.phoneNumber ??
               student?.father?.phone ??
               "—",
               `₹${Number(r.total_fee)}`,
               `₹${Number(r.paid_total)}`,
-              `₹${Number(r.pending)}`
+              `₹${Number(r.pending)}`,
+              `₹${Number(r.carried_forward)}`
             ]
           };
 
@@ -154,7 +156,7 @@ function PendingFees() {
     <div className="pending-fees-page">
 
       <div className="pending-fees-header">
-        <h2>Students with Pending Fees</h2>
+        <h2>Students with Outstanding Balances</h2>
 
         <button onClick={handleExportPDF}>
           Export Pending Fees (PDF)
@@ -175,6 +177,7 @@ function PendingFees() {
               <th>Total Fee</th>
               <th>Paid</th>
               <th>Pending</th>
+              <th>Carried Forward</th>
             </tr>
           </thead>
 
@@ -188,7 +191,7 @@ function PendingFees() {
 
               return (
                 <tr
-                  key={row.ledger_id}
+                  key={row.student_id}
                   className="clickable-row"
                   onClick={() =>
                     student && navigate(`/students/${student.id}`)
@@ -196,9 +199,7 @@ function PendingFees() {
                 >
 
                   <td>
-                    {student
-                      ? `${student.firstName} ${student.lastName}`
-                      : "Unknown"}
+                    {row.student_name}
                   </td>
 
                   <td>₹{Number(row.total_fee)}</td>
@@ -207,6 +208,7 @@ function PendingFees() {
                   <td className="pending">
                     ₹{Number(row.pending)}
                   </td>
+                  <td>₹{Number(row.carried_forward)}</td>
 
                 </tr>
               );

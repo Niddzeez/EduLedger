@@ -37,6 +37,7 @@ function FeeStructures() {
     removeFeeComponent,
     activateFeeStructure,
     deleteFeeStructure,   // ✅ added
+    generateCharges,
     loadFeeStructures,   // ✅ added for refreshing after actions
   } = useFeeStructures();
   const { role } = useAuth();
@@ -85,7 +86,7 @@ function FeeStructures() {
       return;
     }
     const confirmed = window.confirm(
-      "Activating this fee structure will affect all new ledgers.\n\nDo you want to continue?"
+      "Activating this annual template will affect future charges generated for students in this class and year. Existing charges will not be rewritten.\n\nDo you want to continue?"
     );
     if (!confirmed) return;
     activateFeeStructure(feeStructureId);
@@ -102,6 +103,19 @@ function FeeStructures() {
     );
     if (!confirmed) return;
     deleteFeeStructure(feeStructureId);
+  };
+
+  const handleGenerateCharges = async (feeStructureId: string) => {
+    if (!role || !can(role, "VIEW_REPORTS")) {
+      alert("You do not have permission to generate student charges.");
+      return;
+    }
+    try {
+      const result = await generateCharges(feeStructureId);
+      alert(`Generated ${result.createdCount} charges for ${result.studentCount} students. ${result.skippedCount} students were already set up.`);
+    } catch (err: any) {
+      alert(err.message || "Charge generation failed");
+    }
   };
 
   /* ── Print a single card ── */
@@ -148,6 +162,10 @@ function FeeStructures() {
   };
 
   useEffect(() => {
+    if (!selectedAcademicSessionId && academicYears.length > 0) {
+      const preferred = academicYears.find((year) => !year.isClosed) ?? academicYears[0];
+      setAcademicSessionId(preferred.id);
+    }
     if(selectedAcademicSessionId){
       loadFeeStructures(selectedAcademicSessionId);
     }
@@ -155,7 +173,7 @@ function FeeStructures() {
     if(classes.length > 0 && !selectedClass){
       setSelectedClass(classes[0].id);
     }
-  }, [selectedAcademicSessionId, classes]);
+  }, [selectedAcademicSessionId, academicYears, classes]);
 
   return (
     <div className="fs-page">
@@ -163,9 +181,12 @@ function FeeStructures() {
       {/* ── Page header ── */}
       <div className="fs-page-header">
         <div>
-          <h1 className="fs-page-title">Fee Structures</h1>
-          <p className="fs-page-sub">Create and manage class fee structures</p>
+          <h1 className="fs-page-title">Annual Fee Templates</h1>
+          <p className="fs-page-sub">Define the charge template for each class and academic year</p>
         </div>
+      </div>
+      <div className="fs-empty" style={{ marginBottom: 16 }}>
+        Templates define future student charges. They do not replace existing charges, payments, adjustments, or carry-forwards.
       </div>
       <button
         className="fs-create-btn"
@@ -405,7 +426,7 @@ function FeeStructures() {
                       className="fs-print-btn"
                       onClick={() => handlePrint(fs.id)}
                     >
-                      🖨 Print Draft
+                      🖨 Print Template
                     </button>
 
                     {fs.status === "DRAFT" &&
@@ -417,6 +438,17 @@ function FeeStructures() {
                           onClick={() => handleActivate(fs.id)}
                         >
                           ✓ Activate Fee Structure
+                        </button>
+                      )}
+
+                    {fs.status === "ACTIVE" &&
+                      role &&
+                      can(role, "VIEW_REPORTS") && (
+                        <button
+                          className="fs-activate-btn"
+                          onClick={() => handleGenerateCharges(fs.id)}
+                        >
+                          Generate Student Charges
                         </button>
                       )}
 

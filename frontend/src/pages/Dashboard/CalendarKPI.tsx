@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { apiClient } from "../../services/apiClient";
 import "./CalendarKPI.css"
-
-const API_KEY = "kIEUWyJJ2MJIkn2TnApLvXt4TeAnJLSQ";
-const COUNTRY = "IN";
 
 interface Holiday {
   name: string;
@@ -74,20 +72,13 @@ function CalendarKPI(): React.ReactElement {
 
   // Fetch Indian holidays
   useEffect(() => {
-    fetch(
-      `https://calendarific.com/api/v2/holidays?api_key=${API_KEY}&country=${COUNTRY}&year=${currentYear}`
-    )
-      .then((res: Response) => res.json())
-      .then((data: { response: { holidays: CalendarificHoliday[] } }) => {
-        const formatted: Holiday[] = data.response.holidays.map(
-          (h: CalendarificHoliday) => ({
-            name: h.name,
-            date: h.date.iso,
-          })
-        );
-        setHolidays(formatted);
-      })
-      .catch(console.error);
+    apiClient
+      .get<{ holidays: CalendarificHoliday[] }>(`/api/calendar/holidays?year=${currentYear}`)
+      .then((data) => setHolidays(data.holidays.map((holiday) => ({
+        name: holiday.name,
+        date: holiday.date.iso,
+      }))))
+      .catch(() => setHolidays([]));
   }, [currentYear]);
 
   const daysInMonth: number = new Date(currentYear, currentMonth + 1, 0).getDate();

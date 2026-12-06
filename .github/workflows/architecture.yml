@@ -1,0 +1,34 @@
+name: Architecture documentation
+
+on:
+  push:
+    paths:
+      - "backend/src/**"
+      - "backend/sql/**"
+      - "frontend/src/**"
+      - "documentation/**"
+      - "package.json"
+      - ".github/workflows/architecture.yml"
+  pull_request:
+    paths:
+      - "backend/src/**"
+      - "backend/sql/**"
+      - "frontend/src/**"
+      - "documentation/**"
+      - "package.json"
+      - ".github/workflows/architecture.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate generated architecture documentation
+        run: npm run docs:architecture:check

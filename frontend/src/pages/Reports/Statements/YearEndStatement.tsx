@@ -5,6 +5,7 @@ import "./statements.css";
 
 type YearEndStatementProps = {
   academicYear: string;
+  academicSessionId: string;
 };
 
 interface MonthlySnapshot {
@@ -21,7 +22,7 @@ interface YearEndData {
   monthlySnapshot: MonthlySnapshot[];
 }
 
-function YearEndStatement({ academicYear }: YearEndStatementProps) {
+function YearEndStatement({ academicYear, academicSessionId }: YearEndStatementProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<YearEndData | null>(null);
@@ -39,7 +40,7 @@ function YearEndStatement({ academicYear }: YearEndStatementProps) {
         setError(null);
 
         const res = await apiClient.get<YearEndData>(
-          `/api/reports/year-end?year=${academicYear}`
+          `/api/financial-reports/year-end?academicSessionId=${academicSessionId}`
         );
 
         setData(res);
@@ -51,7 +52,7 @@ function YearEndStatement({ academicYear }: YearEndStatementProps) {
     };
 
     fetchStatement();
-  }, [academicYear]);
+  }, [academicYear, academicSessionId]);
 
   if (loading) return <p>Loading financial statement...</p>;
   if (error) return <p className="error">{error}</p>;
