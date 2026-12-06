@@ -3,6 +3,7 @@ node_modules/
 
 # Environment files
 .env
+atlas-credentials.env
 
 # Build output
 dist/
@@ -12,6 +13,7 @@ build/
 
 # IDE / downloaded junk
 Icons/
+*.pdf
 eSkooly - Free School Management System.html
 eSkooly - Free School Management System_files/
 

@@ -56,7 +56,9 @@ function relative(fullPath) {
 }
 
 function hash(content) {
-  return crypto.createHash("sha256").update(content).digest("hex");
+  // Keep generated manifests stable across Windows (CRLF) and Linux (LF).
+  const text = Buffer.isBuffer(content) ? content.toString("utf8") : String(content);
+  return crypto.createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
 }
 
 function endpoint(base, local) {
